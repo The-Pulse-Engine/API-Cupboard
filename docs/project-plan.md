@@ -117,7 +117,7 @@ Four weeks, one milestone each week. Each week ends with a working, tagged build
 - [x] `cupboard serve` on `127.0.0.1:9090`
 - [x] Route `/<shelf>/...` to the upstream URL
 - [x] Header injection (`Bearer`, `Basic`, custom) and query injection
-- [ ] SSE streaming with `FlushInterval: -1`; test with the OpenAI SDK
+- [x] SSE streaming with `FlushInterval: -1`; test with the OpenAI SDK
 - [ ] Security checks 2, 3, 4, 7, 9, 10 with tests
 
 ### Week 3: UI, log and launcher (`v0.3.0`)
