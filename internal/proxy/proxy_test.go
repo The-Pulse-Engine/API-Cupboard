@@ -46,11 +46,12 @@ func shelvesFor(ts *httptest.Server) func() ([]store.Shelf, error) {
 			{Name: "basic", Upstream: ts.URL, Inject: "basic"},
 			{Name: "custom", Upstream: ts.URL, Inject: "header", Header: "x-api-key"},
 			{Name: "nokey", Upstream: ts.URL, Inject: "bearer"},
+			{Name: "google", Upstream: ts.URL + "/v1?alt=json", Inject: "query", Query: "key"},
 		}, nil
 	}
 }
 
-var testKeys = map[string]string{"openai": "sk-openai", "root": "sk-root", "basic": "user:pass", "custom": "ck-custom"}
+var testKeys = map[string]string{"openai": "sk-openai", "root": "sk-root", "basic": "user:pass", "custom": "ck-custom", "google": "gk/+ x&y"}
 
 // readTestKey stands in for the keychain.
 func readTestKey(shelf string) (string, error) {
@@ -307,5 +308,51 @@ func TestReadsKeyForEachRequest(t *testing.T) {
 	send(h, "GET", "/openai/x", "")
 	if len(*got) != 2 || (*got)[1].header.Get("Authorization") != "Bearer sk-new" {
 		t.Fatalf("upstream got %+v", *got)
+	}
+}
+
+func TestInjectsQueryParameter(t *testing.T) {
+	ts, got := upstream(t)
+	h := Handler(shelvesFor(ts), readTestKey, ts.Client().Transport)
+	const key = "key=gk%2F%2B+x%26y" // "gk/+ x&y", escaped
+	for target, wantURI := range map[string]string{
+		"/google/x":                              "/v1/x?alt=json&" + key,
+		"/google/x?b=2&a=1%20z&c":                "/v1/x?alt=json&b=2&a=1%20z&c&" + key, // others unchanged
+		"/google/x?key=dummy&b=2&key=again":      "/v1/x?alt=json&b=2&" + key,           // replaced, not added
+		"/google/x?k%65y=dummy&KEY=other&keys=1": "/v1/x?alt=json&KEY=other&keys=1&" + key,
+	} {
+		req := httptest.NewRequest("GET", target, nil)
+		req.Header.Set("Authorization", "Bearer unused")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != 200 {
+			t.Fatalf("%s: status %d", target, rec.Code)
+		}
+		last := (*got)[len(*got)-1]
+		if last.uri != wantURI {
+			t.Errorf("%s: upstream got %s, want %s", target, last.uri, wantURI)
+		}
+		if a := last.header.Get("Authorization"); a != "" {
+			t.Errorf("%s: upstream got Authorization %q", target, a)
+		}
+	}
+}
+
+func TestSetQueryWithoutOtherParameters(t *testing.T) {
+	for raw, want := range map[string]string{"": "key=v", "key=old": "key=v", "a=1&&b=2": "a=1&b=2&key=v"} {
+		if got := setQuery(raw, "key", "v"); got != want {
+			t.Errorf("setQuery(%q) = %q, want %q", raw, got, want)
+		}
+	}
+}
+
+// With query injection the upstream URL holds the key, so errors must never show it.
+func TestUpstreamDownHidesTheQueryKey(t *testing.T) {
+	ts, _ := upstream(t)
+	h := Handler(shelvesFor(ts), readTestKey, ts.Client().Transport)
+	ts.Close()
+	rec := send(h, "GET", "/google/x", "")
+	if body := rec.Body.String(); rec.Code != 502 || strings.Contains(body, "gk") || strings.Contains(body, "key=") {
+		t.Fatalf("status %d, body %q", rec.Code, body)
 	}
 }

@@ -103,6 +103,8 @@ func Handler(load func() ([]store.Shelf, error), readKey func(shelf string) (str
 					pr.Out.Header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(key)))
 				case "header": // Set replaces any value that the client sent
 					pr.Out.Header.Set(shelf.Header, key)
+				case "query":
+					pr.Out.URL.RawQuery = setQuery(pr.Out.URL.RawQuery, shelf.Query, key)
 				}
 			},
 			// Replace the upstream's CORS headers: some APIs send *, and only the
@@ -128,6 +130,20 @@ func Handler(load func() ([]store.Shelf, error), readKey func(shelf string) (str
 		}
 		rp.ServeHTTP(w, r)
 	})
+}
+
+// setQuery removes every name parameter from the raw query and adds name=value at the end.
+// The other parameters keep their order and encoding.
+func setQuery(raw, name, value string) string {
+	var kept []string
+	for _, part := range strings.Split(raw, "&") {
+		k, _, _ := strings.Cut(part, "=")
+		if k, err := url.QueryUnescape(k); part == "" || err == nil && k == name {
+			continue
+		}
+		kept = append(kept, part)
+	}
+	return strings.Join(append(kept, url.QueryEscape(name)+"="+url.QueryEscape(value)), "&")
 }
 
 func hasDotSegment(path string) bool {
