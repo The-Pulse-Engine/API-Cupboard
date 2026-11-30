@@ -93,6 +93,22 @@ from openai import OpenAI
 client = OpenAI(base_url="http://127.0.0.1:9090/openai/v1", api_key="unused")
 ```
 
+The proxy removes the dummy key and adds the real key. Streaming works through the proxy, and each token arrives as soon as the upstream sends it:
+
+```python
+stream = client.chat.completions.create(
+    model="gpt-4o-mini",
+    messages=[{"role": "user", "content": "Count from 1 to 10."}],
+    stream=True,
+)
+for chunk in stream:
+    if chunk.choices:
+        print(chunk.choices[0].delta.content or "", end="", flush=True)
+print()
+```
+
+The proxy refuses calls from web pages (requests with an `Origin` header) with 403. If a page of your own must call a shelf, add its origin to the shelf's `allow_origins` list in `shelves.json`, for example `"allow_origins": ["http://localhost:3000"]`.
+
 ### 3. Open the UI
 
 Click the API Cupboard icon. If the cupboard is not running, the icon starts it. Then it opens the UI in your browser.

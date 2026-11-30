@@ -120,7 +120,10 @@ func Handler(load func() ([]store.Shelf, error), readKey func(shelf string) (str
 				}
 				return nil
 			},
-			Transport: transport,
+			// Send each chunk at once, so server-sent events (LLM token streams) are not held back.
+			// Go already does this for text/event-stream; -1 makes it true for every response.
+			FlushInterval: -1,
+			Transport:     transport,
 			// The default handler logs the full upstream URL, which can hold a key once
 			// query injection lands (security requirement 8). Transport errors name the
 			// cause but never the URL; TestUpstreamDownHidesTheURL guards that.
