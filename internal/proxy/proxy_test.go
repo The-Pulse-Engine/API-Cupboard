@@ -2,6 +2,7 @@ package proxy
 
 import (
 	"io"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -25,6 +26,7 @@ func upstream(t *testing.T) (*httptest.Server, *[]seen) {
 	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
 		got = append(got, seen{r.Method, r.URL.RequestURI(), r.Host, string(body)})
+		w.Header().Set("Access-Control-Allow-Origin", "*") // some APIs do this
 		io.WriteString(w, "from upstream")
 	}))
 	t.Cleanup(ts.Close)
@@ -35,7 +37,7 @@ func shelvesFor(ts *httptest.Server) func() ([]store.Shelf, error) {
 	return func() ([]store.Shelf, error) {
 		return []store.Shelf{
 			{Name: "openai", Upstream: ts.URL + "/v1", Inject: "bearer"},
-			{Name: "root", Upstream: ts.URL, Inject: "bearer"},
+			{Name: "root", Upstream: ts.URL, Inject: "bearer", AllowOrigins: []string{"http://localhost:3000"}},
 		}, nil
 	}
 }
@@ -138,5 +140,75 @@ func TestUpstreamDownHidesTheURL(t *testing.T) {
 	}
 	if strings.Contains(body, "sk-secret") || strings.Contains(body, "/v1") {
 		t.Fatalf("the error shows the upstream URL: %q", body)
+	}
+}
+
+func TestOriginCheck(t *testing.T) {
+	ts, got := upstream(t)
+	h := Handler(shelvesFor(ts), ts.Client().Transport)
+	cases := []struct {
+		name, shelf string
+		header      http.Header
+		wantCode    int
+		wantACAO    string
+	}{
+		{"no Origin (SDK, curl)", "openai", nil, 200, ""},
+		{"same-site fetch", "openai", http.Header{"Sec-Fetch-Site": {"same-site"}}, 200, ""},
+		{"blocked origin", "openai", http.Header{"Origin": {"https://evil.example"}}, 403, ""},
+		{"null origin", "root", http.Header{"Origin": {"null"}}, 403, ""},
+		{"origin allowed on another shelf", "openai", http.Header{"Origin": {"http://localhost:3000"}}, 403, ""},
+		{"cross-site with no Origin (an image load)", "openai", http.Header{"Sec-Fetch-Site": {"cross-site"}}, 403, ""},
+		{"allowed origin", "root", http.Header{"Origin": {"http://localhost:3000"}}, 200, "http://localhost:3000"},
+	}
+	for _, c := range cases {
+		before := len(*got)
+		req := httptest.NewRequest("GET", "/"+c.shelf+"/x", nil)
+		maps.Copy(req.Header, c.header)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != c.wantCode {
+			t.Errorf("%s: status %d, want %d", c.name, rec.Code, c.wantCode)
+		}
+		// The upstream sends *, and the proxy must replace it.
+		if acao := rec.Header().Get("Access-Control-Allow-Origin"); acao != c.wantACAO {
+			t.Errorf("%s: Access-Control-Allow-Origin %q, want %q", c.name, acao, c.wantACAO)
+		}
+		if forwarded := len(*got) > before; forwarded != (c.wantCode == 200) {
+			t.Errorf("%s: forwarded = %v", c.name, forwarded)
+		}
+	}
+}
+
+func TestPreflight(t *testing.T) {
+	ts, got := upstream(t)
+	h := Handler(shelvesFor(ts), ts.Client().Transport)
+	preflight := func(shelf, origin string) *httptest.ResponseRecorder {
+		req := httptest.NewRequest("OPTIONS", "/"+shelf+"/chat", nil)
+		req.Header.Set("Origin", origin)
+		req.Header.Set("Access-Control-Request-Method", "POST")
+		req.Header.Set("Access-Control-Request-Headers", "authorization, content-type")
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		return rec
+	}
+	rec := preflight("root", "http://localhost:3000")
+	if rec.Code != 204 {
+		t.Fatalf("allowed preflight: status %d", rec.Code)
+	}
+	for k, v := range map[string]string{
+		"Access-Control-Allow-Origin":  "http://localhost:3000",
+		"Access-Control-Allow-Methods": "POST",
+		"Access-Control-Allow-Headers": "authorization, content-type",
+		"Vary":                         "Origin",
+	} {
+		if got := rec.Header().Get(k); got != v {
+			t.Errorf("allowed preflight: %s = %q, want %q", k, got, v)
+		}
+	}
+	if rec := preflight("root", "https://evil.example"); rec.Code != 403 || rec.Header().Get("Access-Control-Allow-Origin") != "" {
+		t.Errorf("blocked preflight: status %d, headers %v", rec.Code, rec.Header())
+	}
+	if len(*got) != 0 {
+		t.Fatalf("the upstream got a preflight: %+v", *got)
 	}
 }

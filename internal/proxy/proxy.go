@@ -41,7 +41,27 @@ func Handler(load func() ([]store.Shelf, error), transport http.RoundTripper) ht
 			http.Error(w, fmt.Sprintf("cupboard: no shelf %q, run cupboard add %s", name, name), http.StatusNotFound)
 			return
 		}
-		target, err := url.Parse(shelves[i].Upstream)
+		shelf := shelves[i]
+		// Browsers send Origin on cross-origin calls; some (image loads, links) send only
+		// Sec-Fetch-Site. Websites must not spend your keys (security requirement 4).
+		origin := r.Header.Get("Origin")
+		if origin == "" && r.Header.Get("Sec-Fetch-Site") == "cross-site" ||
+			origin != "" && !slices.Contains(shelf.AllowOrigins, origin) {
+			http.Error(w, fmt.Sprintf("cupboard: shelf %q does not allow requests from web pages at this origin", name), http.StatusForbidden)
+			return
+		}
+		if origin != "" && r.Method == http.MethodOptions && r.Header.Get("Access-Control-Request-Method") != "" {
+			// Answer the preflight here; the upstream never sees it.
+			allowCORS(w.Header(), origin)
+			w.Header().Set("Access-Control-Allow-Methods", r.Header.Get("Access-Control-Request-Method"))
+			if h := r.Header.Get("Access-Control-Request-Headers"); h != "" {
+				w.Header().Set("Access-Control-Allow-Headers", h)
+			}
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+
+		target, err := url.Parse(shelf.Upstream)
 		// LoadShelves checks this too, but never send a request in clear text (security requirement 7).
 		if err != nil || target.Scheme != "https" || target.Hostname() == "" {
 			http.Error(w, fmt.Sprintf("cupboard: shelf %q has no https upstream", name), http.StatusBadGateway)
@@ -58,6 +78,19 @@ func Handler(load func() ([]store.Shelf, error), transport http.RoundTripper) ht
 				pr.Out.URL.Path = strings.TrimSuffix(target.Path, "/") + restPath
 				pr.Out.URL.RawPath = strings.TrimSuffix(target.EscapedPath(), "/") + rest
 			},
+			// Replace the upstream's CORS headers: some APIs send *, and only the
+			// shelf's allow_origins decides which web pages may read the answer.
+			ModifyResponse: func(resp *http.Response) error {
+				for k := range resp.Header {
+					if strings.HasPrefix(k, "Access-Control-") {
+						resp.Header.Del(k)
+					}
+				}
+				if origin != "" {
+					allowCORS(resp.Header, origin)
+				}
+				return nil
+			},
 			Transport: transport,
 			// The default handler logs the full upstream URL, which can hold a key once
 			// query injection lands (security requirement 8). Transport errors name the
@@ -72,4 +105,9 @@ func Handler(load func() ([]store.Shelf, error), transport http.RoundTripper) ht
 
 func hasDotSegment(path string) bool {
 	return slices.ContainsFunc(strings.Split(path, "/"), func(s string) bool { return s == "." || s == ".." })
+}
+
+func allowCORS(h http.Header, origin string) {
+	h.Set("Access-Control-Allow-Origin", origin) // one origin, never *
+	h.Add("Vary", "Origin")
 }
