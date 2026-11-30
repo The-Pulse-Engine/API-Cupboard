@@ -285,8 +285,18 @@ func TestInjectsKeyAndStripsClientCredentials(t *testing.T) {
 func TestMissingKey(t *testing.T) {
 	ts, got := upstream(t)
 	rec := send(Handler(shelvesFor(ts), readTestKey, ts.Client().Transport), "GET", "/nokey/x", "")
-	if body := rec.Body.String(); rec.Code != 502 || !strings.Contains(body, `shelf "nokey" has no key`) || !strings.Contains(body, "cupboard add nokey --force") {
+	if body := rec.Body.String(); rec.Code != 502 || !strings.Contains(body, `shelf "nokey" has no key`) || !strings.Contains(body, "cupboard add nokey --force --upstream '"+ts.URL+"' --inject bearer\n") {
 		t.Errorf("status %d, body %q", rec.Code, body)
+	}
+	// The command keeps the shelf's mode, so following it does not turn a query shelf into bearer.
+	noKey := func(string) (string, error) { return "", keyring.ErrNotFound }
+	rec = send(Handler(shelvesFor(ts), noKey, ts.Client().Transport), "GET", "/google/x", "")
+	if body := rec.Body.String(); !strings.Contains(body, "--upstream '"+ts.URL+"/v1?alt=json' --inject query --query key\n") {
+		t.Errorf("query shelf: body %q", body)
+	}
+	rec = send(Handler(shelvesFor(ts), noKey, ts.Client().Transport), "GET", "/custom/x", "")
+	if body := rec.Body.String(); !strings.Contains(body, "--inject header --header x-api-key\n") {
+		t.Errorf("header shelf: body %q", body)
 	}
 	locked := func(string) (string, error) { return "", errors.New("the keychain is locked") }
 	rec = send(Handler(shelvesFor(ts), locked, ts.Client().Transport), "GET", "/openai/x", "")

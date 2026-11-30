@@ -102,6 +102,10 @@ func cmdAdd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if strings.ContainsFunc(key, unicode.IsControl) {
 		return fail(stderr, errors.New("the key has a line break or another control character, check what you pasted or piped in"))
 	}
+	// Basic auth needs user:password. Stripe-style APIs take the key as the user and no password.
+	if shelf.Inject == "basic" && !strings.Contains(key, ":") {
+		return fail(stderr, errors.New("--inject basic needs the key as user:password; for a key with no password (Stripe, for example), add a : at the end"))
+	}
 	// shelves.json is a plaintext file that cupboard list prints. A key with + / = is often %-encoded in URLs.
 	if strings.Contains(shelf.Upstream, key) || strings.Contains(shelf.Upstream, url.QueryEscape(key)) {
 		return fail(stderr, errors.New("the upstream URL contains the key: remove the key from the URL, and use --inject query --query <name> if the API wants it in the URL"))

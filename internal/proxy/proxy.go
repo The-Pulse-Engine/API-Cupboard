@@ -73,7 +73,7 @@ func Handler(load func() ([]store.Shelf, error), readKey func(shelf string) (str
 
 		key, err := readKey(name)
 		if errors.Is(err, keyring.ErrNotFound) {
-			http.Error(w, fmt.Sprintf("cupboard: shelf %q has no key in the keychain, run cupboard add %s --force", name, name), http.StatusBadGateway)
+			http.Error(w, fmt.Sprintf("cupboard: shelf %q has no key in the keychain, run: %s", name, addCommand(shelf)), http.StatusBadGateway)
 			return
 		}
 		if err != nil {
@@ -124,9 +124,9 @@ func Handler(load func() ([]store.Shelf, error), readKey func(shelf string) (str
 			// Go already does this for text/event-stream; -1 makes it true for every response.
 			FlushInterval: -1,
 			Transport:     transport,
-			// The default handler logs the full upstream URL, which can hold a key once
-			// query injection lands (security requirement 8). Transport errors name the
-			// cause but never the URL; TestUpstreamDownHidesTheURL guards that.
+			// The default handler logs the full upstream URL, which holds the key with query
+			// injection (security requirement 8). Transport errors name the cause but never
+			// the URL; TestUpstreamDownHidesTheURL and TestUpstreamDownHidesTheQueryKey guard that.
 			ErrorHandler: func(w http.ResponseWriter, _ *http.Request, err error) {
 				http.Error(w, fmt.Sprintf("cupboard: shelf %q: the upstream request failed: %v", name, err), http.StatusBadGateway)
 			},
@@ -147,6 +147,20 @@ func setQuery(raw, name, value string) string {
 		kept = append(kept, part)
 	}
 	return strings.Join(append(kept, url.QueryEscape(name)+"="+url.QueryEscape(value)), "&")
+}
+
+// addCommand is the cupboard add command that stores a new key and keeps the shelf as it is.
+// Without the flags, add --force would reset the inject mode to bearer.
+func addCommand(s store.Shelf) string {
+	// Single quotes keep & and ? in the URL literal in PowerShell and in POSIX shells.
+	cmd := fmt.Sprintf("cupboard add %s --force --upstream '%s' --inject %s", s.Name, s.Upstream, s.Inject)
+	switch s.Inject {
+	case "header":
+		cmd += " --header " + s.Header
+	case "query":
+		cmd += " --query " + s.Query
+	}
+	return cmd
 }
 
 func hasDotSegment(path string) bool {

@@ -80,7 +80,7 @@ func Environ(vars map[string]string) ([]string, error) {
 		shelf := vars[name]
 		key, err := store.ReadKey(shelf)
 		if errors.Is(err, keyring.ErrNotFound) {
-			return nil, fmt.Errorf("%s: shelf %q has no key, run cupboard add %s", name, shelf, shelf)
+			return nil, fmt.Errorf("%s: shelf %q has no key, run cupboard add %s (with --force if the shelf exists)", name, shelf, shelf)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("%s: shelf %q: %w", name, shelf, err)

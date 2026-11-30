@@ -66,6 +66,11 @@ func TestAddStdinAndFlags(t *testing.T) {
 	if got := shelves(t); !reflect.DeepEqual(got, want) {
 		t.Fatalf("shelves = %v", got)
 	}
+	// A Stripe key with no password: the trailing : makes it user:password.
+	if _, stderr, code := runCLI(t, "sk_test_1:", "add", "stripe", "--inject", "basic", "--stdin", "--upstream", "https://api.stripe.com"); code != 0 {
+		t.Fatalf("basic: code %d, stderr %q", code, stderr)
+	}
+	wantKey(t, "stripe", "sk_test_1:")
 }
 
 func TestAddRefuses(t *testing.T) {
@@ -80,6 +85,7 @@ func TestAddRefuses(t *testing.T) {
 		"stdin no upstream": {"k", []string{"add", "a", "--stdin"}},
 		"two-line key":      {"line1\nline2\n", []string{"add", "a", "--stdin", "--upstream", "https://x.com"}},
 		"key with NUL":      {"sk\x00x", []string{"add", "a", "--stdin", "--upstream", "https://x.com"}},
+		"basic no colon":    {"sk_test_1", []string{"add", "a", "--stdin", "--upstream", "https://x.com", "--inject", "basic"}},
 	}
 	for name, c := range cases {
 		setup(t)

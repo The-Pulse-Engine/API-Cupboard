@@ -91,7 +91,7 @@ func TestEnviron(t *testing.T) {
 func TestEnvironMissingKey(t *testing.T) {
 	keyring.MockInit()
 	_, err := Environ(map[string]string{"OPENAI_API_KEY": "openai"})
-	want := `OPENAI_API_KEY: shelf "openai" has no key, run cupboard add openai`
+	want := `OPENAI_API_KEY: shelf "openai" has no key, run cupboard add openai (with --force if the shelf exists)`
 	if err == nil || err.Error() != want {
 		t.Fatalf("err = %v", err)
 	}
