@@ -1,6 +1,8 @@
 package proxy
 
 import (
+	"encoding/base64"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httputil"
@@ -9,12 +11,13 @@ import (
 	"strings"
 
 	"github.com/The-Pulse-Engine/API-Cupboard/internal/store"
+	"github.com/zalando/go-keyring"
 )
 
-// Handler routes /<shelf>/<path> to the shelf's upstream URL. load is called
-// for each request, so a change from cupboard add applies without a restart.
-// transport is nil except in tests.
-func Handler(load func() ([]store.Shelf, error), transport http.RoundTripper) http.Handler {
+// Handler routes /<shelf>/<path> to the shelf's upstream URL and adds the shelf's key.
+// load and readKey are called for each request, so a change from cupboard add
+// applies without a restart. transport is nil except in tests.
+func Handler(load func() ([]store.Shelf, error), readKey func(shelf string) (string, error), transport http.RoundTripper) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// Split the escaped path, so /open%2fai/x is the shelf "open%2fai", not "open".
 		name, rest, slash := strings.Cut(strings.TrimPrefix(r.URL.EscapedPath(), "/"), "/")
@@ -68,6 +71,16 @@ func Handler(load func() ([]store.Shelf, error), transport http.RoundTripper) ht
 			return
 		}
 
+		key, err := readKey(name)
+		if errors.Is(err, keyring.ErrNotFound) {
+			http.Error(w, fmt.Sprintf("cupboard: shelf %q has no key in the keychain, run cupboard add %s --force", name, name), http.StatusBadGateway)
+			return
+		}
+		if err != nil {
+			http.Error(w, fmt.Sprintf("cupboard: shelf %q: cannot read the key: %v", name, err), http.StatusBadGateway)
+			return
+		}
+
 		rp := &httputil.ReverseProxy{
 			// Rewrite, not Director: after Director, Go deletes headers that the client
 			// names in Connection, and that would include an injected key header.
@@ -77,6 +90,20 @@ func Handler(load func() ([]store.Shelf, error), transport http.RoundTripper) ht
 				// Path and RawPath must match, or Go drops RawPath and %2F becomes /.
 				pr.Out.URL.Path = strings.TrimSuffix(target.Path, "/") + restPath
 				pr.Out.URL.RawPath = strings.TrimSuffix(target.EscapedPath(), "/") + rest
+
+				// The client's own credentials (an SDK's dummy key, cookies) never reach
+				// the upstream (security requirement 9).
+				for _, h := range []string{"Authorization", "Proxy-Authorization", "Cookie"} {
+					pr.Out.Header.Del(h)
+				}
+				switch shelf.Inject {
+				case "bearer":
+					pr.Out.Header.Set("Authorization", "Bearer "+key)
+				case "basic": // the key is stored as user:password
+					pr.Out.Header.Set("Authorization", "Basic "+base64.StdEncoding.EncodeToString([]byte(key)))
+				case "header": // Set replaces any value that the client sent
+					pr.Out.Header.Set(shelf.Header, key)
+				}
 			},
 			// Replace the upstream's CORS headers: some APIs send *, and only the
 			// shelf's allow_origins decides which web pages may read the answer.

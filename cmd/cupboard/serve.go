@@ -40,7 +40,7 @@ func cmdServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(stderr, err)
 	}
-	srv := proxy.NewServer(l, proxy.Handler(load, nil))
+	srv := proxy.NewServer(l, proxy.Handler(load, store.ReadKey, nil))
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(l) }()
 	fmt.Fprintf(stdout, "cupboard: proxy on http://127.0.0.1:%d, press Ctrl+C to stop\n", *port)

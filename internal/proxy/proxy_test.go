@@ -1,22 +1,27 @@
 package proxy
 
 import (
+	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
 
 	"github.com/The-Pulse-Engine/API-Cupboard/internal/store"
+	"github.com/zalando/go-keyring"
 )
 
 // seen is what the test upstream received.
 type seen struct {
 	method, uri, host, body string
+	header                  http.Header
 }
 
 // upstream starts a TLS test server that records each request.
@@ -25,7 +30,7 @@ func upstream(t *testing.T) (*httptest.Server, *[]seen) {
 	var got []seen
 	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
-		got = append(got, seen{r.Method, r.URL.RequestURI(), r.Host, string(body)})
+		got = append(got, seen{r.Method, r.URL.RequestURI(), r.Host, string(body), r.Header.Clone()})
 		w.Header().Set("Access-Control-Allow-Origin", "*") // some APIs do this
 		io.WriteString(w, "from upstream")
 	}))
@@ -38,8 +43,21 @@ func shelvesFor(ts *httptest.Server) func() ([]store.Shelf, error) {
 		return []store.Shelf{
 			{Name: "openai", Upstream: ts.URL + "/v1", Inject: "bearer"},
 			{Name: "root", Upstream: ts.URL, Inject: "bearer", AllowOrigins: []string{"http://localhost:3000"}},
+			{Name: "basic", Upstream: ts.URL, Inject: "basic"},
+			{Name: "custom", Upstream: ts.URL, Inject: "header", Header: "x-api-key"},
+			{Name: "nokey", Upstream: ts.URL, Inject: "bearer"},
 		}, nil
 	}
+}
+
+var testKeys = map[string]string{"openai": "sk-openai", "root": "sk-root", "basic": "user:pass", "custom": "ck-custom"}
+
+// readTestKey stands in for the keychain.
+func readTestKey(shelf string) (string, error) {
+	if key, ok := testKeys[shelf]; ok {
+		return key, nil
+	}
+	return "", keyring.ErrNotFound
 }
 
 func send(h http.Handler, method, target, body string) *httptest.ResponseRecorder {
@@ -50,7 +68,7 @@ func send(h http.Handler, method, target, body string) *httptest.ResponseRecorde
 
 func TestRoutesToUpstream(t *testing.T) {
 	ts, got := upstream(t)
-	h := Handler(shelvesFor(ts), ts.Client().Transport)
+	h := Handler(shelvesFor(ts), readTestKey, ts.Client().Transport)
 	host := strings.TrimPrefix(ts.URL, "https://")
 	cases := []struct{ method, target, body, wantURI string }{
 		{"POST", "/openai/chat?limit=2&q=a%20b", `{"x":1}`, "/v1/chat?limit=2&q=a%20b"},
@@ -66,16 +84,15 @@ func TestRoutesToUpstream(t *testing.T) {
 			t.Fatalf("%s: status %d, body %q", c.target, rec.Code, rec.Body)
 		}
 		last := (*got)[len(*got)-1]
-		want := seen{c.method, c.wantURI, host, c.body}
-		if last != want {
-			t.Errorf("%s: upstream got %+v, want %+v", c.target, last, want)
+		if last.method != c.method || last.uri != c.wantURI || last.host != host || last.body != c.body {
+			t.Errorf("%s: upstream got %s %s, Host %s, body %q", c.target, last.method, last.uri, last.host, last.body)
 		}
 	}
 }
 
 func TestRefusesBadPaths(t *testing.T) {
 	ts, got := upstream(t)
-	h := Handler(shelvesFor(ts), ts.Client().Transport)
+	h := Handler(shelvesFor(ts), readTestKey, ts.Client().Transport)
 	for target, want := range map[string]int{
 		"/unknown/x":             404,
 		"/OpenAI/x":              404,
@@ -110,14 +127,14 @@ func TestNeverForwardsInClearText(t *testing.T) {
 	if err := os.WriteFile(path, []byte(raw), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	fromFile := Handler(func() ([]store.Shelf, error) { return store.LoadShelves(path) }, nil)
+	fromFile := Handler(func() ([]store.Shelf, error) { return store.LoadShelves(path) }, readTestKey, nil)
 	if rec := send(fromFile, "GET", "/openai/x", ""); rec.Code != 500 {
 		t.Errorf("from shelves.json: status %d, want 500", rec.Code)
 	}
 	// The check in the handler itself, for a loader that skipped validation.
 	unchecked := Handler(func() ([]store.Shelf, error) {
 		return []store.Shelf{{Name: "openai", Upstream: plain.URL, Inject: "bearer"}}, nil
-	}, nil)
+	}, readTestKey, nil)
 	if rec := send(unchecked, "GET", "/openai/x", ""); rec.Code != 502 {
 		t.Errorf("unchecked: status %d, want 502", rec.Code)
 	}
@@ -130,7 +147,7 @@ func TestUpstreamDownHidesTheURL(t *testing.T) {
 	ts, _ := upstream(t)
 	h := Handler(func() ([]store.Shelf, error) {
 		return []store.Shelf{{Name: "openai", Upstream: ts.URL + "/v1?key=sk-secret", Inject: "bearer"}}, nil
-	}, ts.Client().Transport)
+	}, readTestKey, ts.Client().Transport)
 	ts.Close()
 	rec := send(h, "GET", "/openai/x", "")
 	body := rec.Body.String()
@@ -145,7 +162,8 @@ func TestUpstreamDownHidesTheURL(t *testing.T) {
 
 func TestOriginCheck(t *testing.T) {
 	ts, got := upstream(t)
-	h := Handler(shelvesFor(ts), ts.Client().Transport)
+	var reads int
+	h := Handler(shelvesFor(ts), func(shelf string) (string, error) { reads++; return readTestKey(shelf) }, ts.Client().Transport)
 	cases := []struct {
 		name, shelf string
 		header      http.Header
@@ -161,7 +179,7 @@ func TestOriginCheck(t *testing.T) {
 		{"allowed origin", "root", http.Header{"Origin": {"http://localhost:3000"}}, 200, "http://localhost:3000"},
 	}
 	for _, c := range cases {
-		before := len(*got)
+		before, readsBefore := len(*got), reads
 		req := httptest.NewRequest("GET", "/"+c.shelf+"/x", nil)
 		maps.Copy(req.Header, c.header)
 		rec := httptest.NewRecorder()
@@ -176,12 +194,16 @@ func TestOriginCheck(t *testing.T) {
 		if forwarded := len(*got) > before; forwarded != (c.wantCode == 200) {
 			t.Errorf("%s: forwarded = %v", c.name, forwarded)
 		}
+		if readKey := reads > readsBefore; readKey != (c.wantCode == 200) {
+			t.Errorf("%s: read the key = %v", c.name, readKey)
+		}
 	}
 }
 
 func TestPreflight(t *testing.T) {
 	ts, got := upstream(t)
-	h := Handler(shelvesFor(ts), ts.Client().Transport)
+	noKey := func(string) (string, error) { t.Error("a preflight read the key"); return "", nil }
+	h := Handler(shelvesFor(ts), noKey, ts.Client().Transport)
 	preflight := func(shelf, origin string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest("OPTIONS", "/"+shelf+"/chat", nil)
 		req.Header.Set("Origin", origin)
@@ -210,5 +232,80 @@ func TestPreflight(t *testing.T) {
 	}
 	if len(*got) != 0 {
 		t.Fatalf("the upstream got a preflight: %+v", *got)
+	}
+}
+
+func TestInjectsKeyAndStripsClientCredentials(t *testing.T) {
+	ts, got := upstream(t)
+	h := Handler(shelvesFor(ts), readTestKey, ts.Client().Transport)
+	cases := []struct {
+		shelf string
+		want  http.Header // headers the upstream must get; "" means absent
+	}{
+		{"openai", http.Header{"Authorization": {"Bearer sk-openai"}}},
+		{"basic", http.Header{"Authorization": {"Basic dXNlcjpwYXNz"}}}, // base64("user:pass")
+		{"custom", http.Header{"X-Api-Key": {"ck-custom"}, "Authorization": {""}}},
+	}
+	for _, c := range cases {
+		for _, connection := range []string{"", "x-api-key"} {
+			req := httptest.NewRequest("GET", "/"+c.shelf+"/x", nil)
+			// What an SDK with a dummy key, a browser, or an attacker might send.
+			req.Header["Authorization"] = []string{"Bearer unused", "Bearer second"}
+			req.Header.Set("Proxy-Authorization", "Basic c3RvbGVu")
+			req.Header.Set("Cookie", "session=abc")
+			req.Header.Set("X-Api-Key", "unused")
+			// Naming the header in Connection must not remove the injected key.
+			req.Header.Set("Connection", connection)
+			rec := httptest.NewRecorder()
+			h.ServeHTTP(rec, req)
+			if rec.Code != 200 {
+				t.Fatalf("%s: status %d, body %q", c.shelf, rec.Code, rec.Body)
+			}
+			hdr := (*got)[len(*got)-1].header
+			for k, v := range c.want {
+				if v[0] == "" && len(hdr.Values(k)) != 0 {
+					t.Errorf("%s: upstream got %s %q, want none", c.shelf, k, hdr.Values(k))
+				} else if v[0] != "" && !slices.Equal(hdr.Values(k), v) {
+					t.Errorf("%s: upstream got %s %q, want %q", c.shelf, k, hdr.Values(k), v)
+				}
+			}
+			for _, k := range []string{"Proxy-Authorization", "Cookie"} {
+				if hdr.Get(k) != "" {
+					t.Errorf("%s: upstream got %s %q", c.shelf, k, hdr.Get(k))
+				}
+			}
+			if strings.Contains(fmt.Sprint(hdr.Values("Authorization")), "unused") {
+				t.Errorf("%s: the dummy key reached the upstream: %v", c.shelf, hdr)
+			}
+		}
+	}
+}
+
+func TestMissingKey(t *testing.T) {
+	ts, got := upstream(t)
+	rec := send(Handler(shelvesFor(ts), readTestKey, ts.Client().Transport), "GET", "/nokey/x", "")
+	if body := rec.Body.String(); rec.Code != 502 || !strings.Contains(body, `shelf "nokey" has no key`) || !strings.Contains(body, "cupboard add nokey --force") {
+		t.Errorf("status %d, body %q", rec.Code, body)
+	}
+	locked := func(string) (string, error) { return "", errors.New("the keychain is locked") }
+	rec = send(Handler(shelvesFor(ts), locked, ts.Client().Transport), "GET", "/openai/x", "")
+	if body := rec.Body.String(); rec.Code != 502 || !strings.Contains(body, `shelf "openai"`) || !strings.Contains(body, "the keychain is locked") {
+		t.Errorf("status %d, body %q", rec.Code, body)
+	}
+	if len(*got) != 0 {
+		t.Fatalf("the upstream got %d requests without a key", len(*got))
+	}
+}
+
+// cupboard add --force changes the key; the running proxy must use the new one.
+func TestReadsKeyForEachRequest(t *testing.T) {
+	ts, got := upstream(t)
+	key := "sk-old"
+	h := Handler(shelvesFor(ts), func(string) (string, error) { return key, nil }, ts.Client().Transport)
+	send(h, "GET", "/openai/x", "")
+	key = "sk-new"
+	send(h, "GET", "/openai/x", "")
+	if len(*got) != 2 || (*got)[1].header.Get("Authorization") != "Bearer sk-new" {
+		t.Fatalf("upstream got %+v", *got)
 	}
 }
