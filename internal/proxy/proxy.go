@@ -151,16 +151,17 @@ func setQuery(raw, name, value string) string {
 
 // addCommand is the cupboard add command that stores a new key and keeps the shelf as it is.
 // Without the flags, add --force would reset the inject mode to bearer.
+// It leaves out the upstream URL: proxy errors never show it, because a hand-edited
+// shelves.json can hold a secret there (security requirement 8).
 func addCommand(s store.Shelf) string {
-	// Single quotes keep & and ? in the URL literal in PowerShell and in POSIX shells.
-	cmd := fmt.Sprintf("cupboard add %s --force --upstream '%s' --inject %s", s.Name, s.Upstream, s.Inject)
+	cmd := fmt.Sprintf("cupboard add %s --force --upstream URL --inject %s", s.Name, s.Inject)
 	switch s.Inject {
 	case "header":
 		cmd += " --header " + s.Header
 	case "query":
 		cmd += " --query " + s.Query
 	}
-	return cmd
+	return cmd + ", with the URL that cupboard list shows"
 }
 
 func hasDotSegment(path string) bool {
