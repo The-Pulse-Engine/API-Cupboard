@@ -1,0 +1,177 @@
+package ui
+
+import (
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/The-Pulse-Engine/API-Cupboard/internal/store"
+	"github.com/zalando/go-keyring"
+)
+
+const page = "http://127.0.0.1:9090"
+
+type env struct {
+	h      http.Handler
+	path   string
+	quits  int
+	nextTo []string // paths that reached the proxy
+}
+
+func setup(t *testing.T) *env {
+	t.Helper()
+	keyring.MockInit()
+	e := &env{path: filepath.Join(t.TempDir(), "shelves.json")}
+	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { e.nextTo = append(e.nextTo, r.URL.EscapedPath()) })
+	e.h = Handler(e.path, func() { e.quits++ }, next)
+	return e
+}
+
+// send makes a request as the cupboard page would, from origin ("" for none).
+func (e *env) send(method, target, origin, body string) *httptest.ResponseRecorder {
+	req := httptest.NewRequest(method, page+target, strings.NewReader(body))
+	if origin != "" {
+		req.Header.Set("Origin", origin)
+	}
+	if body != "" {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	rec := httptest.NewRecorder()
+	e.h.ServeHTTP(rec, req)
+	return rec
+}
+
+func (e *env) shelves(t *testing.T) []store.Shelf {
+	t.Helper()
+	s, err := store.LoadShelves(e.path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func wantStatus(t *testing.T, what string, rec *httptest.ResponseRecorder, want int) {
+	t.Helper()
+	if rec.Code != want {
+		t.Fatalf("%s: status %d, want %d, body %q", what, rec.Code, want, rec.Body)
+	}
+}
+
+func wantKey(t *testing.T, shelf, want string) {
+	t.Helper()
+	if got, err := store.ReadKey(shelf); err != nil || got != want {
+		t.Fatalf("ReadKey(%q) = %q, %v, want %q", shelf, got, err, want)
+	}
+}
+
+func TestAddEditDelete(t *testing.T) {
+	e := setup(t)
+	add := `{"name":"openai","key":"sk-secret","upstream":"https://api.openai.com/v1","inject":"bearer","allow_origins":["http://localhost:3000"]}`
+	wantStatus(t, "add", e.send("POST", "/_ui/api/shelves", page, add), 204)
+	wantKey(t, "openai", "sk-secret")
+	wantStatus(t, "add again", e.send("POST", "/_ui/api/shelves", page, add), 409)
+
+	rec := e.send("GET", "/_ui/api/shelves", "", "")
+	wantStatus(t, "list", rec, 200)
+	if body := rec.Body.String(); !strings.Contains(body, `"upstream":"https://api.openai.com/v1"`) || strings.Contains(body, "sk-secret") {
+		t.Fatalf("list = %s", body)
+	}
+
+	// An empty key keeps the key; the name comes from the path, not the body.
+	edit := `{"name":"other","key":"","upstream":"https://example.com","inject":"header","header":"x-api-key"}`
+	wantStatus(t, "edit", e.send("PUT", "/_ui/api/shelves/openai", page, edit), 204)
+	wantKey(t, "openai", "sk-secret")
+	if got := e.shelves(t); len(got) != 1 || got[0].Name != "openai" || got[0].Upstream != "https://example.com" || got[0].Header != "x-api-key" {
+		t.Fatalf("after edit: %v", got)
+	}
+	wantStatus(t, "new key", e.send("PUT", "/_ui/api/shelves/openai", page, `{"key":"sk-new","upstream":"https://example.com","inject":"bearer"}`), 204)
+	wantKey(t, "openai", "sk-new")
+
+	wantStatus(t, "delete", e.send("DELETE", "/_ui/api/shelves/openai", page, ""), 204)
+	if _, err := store.ReadKey("openai"); !errors.Is(err, keyring.ErrNotFound) {
+		t.Fatalf("key left after delete: %v", err)
+	}
+	if got := e.shelves(t); len(got) != 0 {
+		t.Fatalf("after delete: %v", got)
+	}
+	wantStatus(t, "delete again", e.send("DELETE", "/_ui/api/shelves/openai", page, ""), 404)
+}
+
+func TestRefusesBadShelves(t *testing.T) {
+	e := setup(t)
+	for what, body := range map[string]string{
+		"http upstream":  `{"name":"a","key":"k","upstream":"http://x.com","inject":"bearer"}`,
+		"bad name":       `{"name":"_ui","key":"k","upstream":"https://x.com","inject":"bearer"}`,
+		"null origin":    `{"name":"a","key":"k","upstream":"https://x.com","inject":"bearer","allow_origins":["null"]}`,
+		"key in URL":     `{"name":"a","key":"sk-secret","upstream":"https://x.com/?k=sk-secret","inject":"bearer"}`,
+		"no key":         `{"name":"a","key":"","upstream":"https://x.com","inject":"bearer"}`,
+		"unknown field":  `{"name":"a","key":"sk-secret","upstream":"https://x.com","inject":"bearer","extra":1}`,
+		"not JSON":       `{"name":"a","key":"sk-secret`,
+		"basic no colon": `{"name":"a","key":"sk-secret","upstream":"https://x.com","inject":"basic"}`,
+	} {
+		rec := e.send("POST", "/_ui/api/shelves", page, body)
+		wantStatus(t, what, rec, 400)
+		if strings.Contains(rec.Body.String(), "sk-secret") {
+			t.Fatalf("%s: the error shows the key: %q", what, rec.Body)
+		}
+	}
+	if got := e.shelves(t); len(got) != 0 {
+		t.Fatalf("shelves = %v", got)
+	}
+}
+
+// Without this check, any website open in the browser could point a shelf at its own server.
+func TestWritesNeedTheCupboardOrigin(t *testing.T) {
+	e := setup(t)
+	store.PutShelf(e.path, store.Shelf{Name: "a", Upstream: "https://x.com", Inject: "bearer"}, "k", false)
+	edit := `{"key":"","upstream":"https://evil.example","inject":"bearer"}`
+	for _, origin := range []string{"", "https://evil.example", "null", "http://127.0.0.1:3000", "http://localhost:9090"} {
+		for _, r := range [][3]string{
+			{"POST", "/_ui/api/shelves", `{"name":"b","key":"k","upstream":"https://evil.example","inject":"bearer"}`},
+			{"PUT", "/_ui/api/shelves/a", edit},
+			{"DELETE", "/_ui/api/shelves/a", ""},
+			{"POST", "/_ui/api/quit", ""},
+		} {
+			wantStatus(t, r[0]+" "+r[1]+" from "+origin, e.send(r[0], r[1], origin, r[2]), 403)
+		}
+	}
+	if got := e.shelves(t); len(got) != 1 || got[0].Upstream != "https://x.com" || e.quits != 0 {
+		t.Fatalf("a refused write changed something: %v, quits %d", got, e.quits)
+	}
+}
+
+func TestQuit(t *testing.T) {
+	e := setup(t)
+	wantStatus(t, "quit", e.send("POST", "/_ui/api/quit", page, ""), 204)
+	if e.quits != 1 {
+		t.Fatalf("quit called %d times", e.quits)
+	}
+}
+
+func TestPageAndRouting(t *testing.T) {
+	e := setup(t)
+	for target, want := range map[string]string{"/": "<title>API Cupboard</title>", "/_ui/app.js": "textContent", "/_ui/style.css": "font-family"} {
+		rec := e.send("GET", target, "", "")
+		wantStatus(t, target, rec, 200)
+		if !strings.Contains(rec.Body.String(), want) {
+			t.Errorf("%s: body has no %q", target, want)
+		}
+		if csp := rec.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "frame-ancestors 'none'") {
+			t.Errorf("%s: Content-Security-Policy %q", target, csp)
+		}
+	}
+	// Everything else reaches the proxy unchanged: no cleaning, no redirect.
+	for _, target := range []string{"/openai/v1/chat", "/openai/../x", "/openai//x", "/x/%2e%2e/y", "/%5Fui/api/quit"} {
+		before := len(e.nextTo)
+		e.send("GET", target, "", "")
+		if len(e.nextTo) != before+1 || e.nextTo[before] != target {
+			t.Errorf("%s: the proxy got %v", target, e.nextTo[before:])
+		}
+	}
+	if len(e.nextTo) != 5 {
+		t.Fatalf("UI paths reached the proxy: %v", e.nextTo)
+	}
+}

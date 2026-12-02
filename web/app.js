@@ -1,0 +1,170 @@
+"use strict";
+
+// Shelf data comes from shelves.json, which a user can edit by hand,
+// so this file builds the page with textContent and never with innerHTML.
+
+const api = "/_ui/api";
+const $ = (id) => document.getElementById(id);
+const form = $("form");
+let editing = null; // the name of the shelf in the form, or null when adding
+
+function show(text, ok) {
+  const m = $("message");
+  m.textContent = text;
+  m.className = ok ? "ok" : "";
+  m.hidden = !text;
+}
+
+// call sends a request to the UI API and returns the response, or throws with the server's message.
+async function call(method, path, body) {
+  const res = await fetch(api + path, {
+    method,
+    headers: body === undefined ? {} : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error((await res.text()).trim() || res.statusText);
+  return res;
+}
+
+function rule(s) {
+  if (s.inject === "header") return "header " + s.header;
+  if (s.inject === "query") return "query parameter " + s.query;
+  return s.inject;
+}
+
+function line(text) {
+  const span = document.createElement("span");
+  span.textContent = text;
+  return span;
+}
+
+function button(text, onClick) {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.textContent = text;
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+async function load() {
+  let shelves;
+  try {
+    shelves = await (await call("GET", "/shelves")).json();
+  } catch (err) {
+    show(err.message);
+    return;
+  }
+  const list = $("shelves");
+  list.replaceChildren();
+  $("empty").hidden = shelves.length > 0;
+  for (const s of shelves) {
+    const li = document.createElement("li");
+    const name = document.createElement("strong");
+    name.textContent = s.name;
+    const actions = document.createElement("div");
+    actions.className = "actions";
+    actions.append(
+      button("Edit", () => edit(s)),
+      button("Delete", () => remove(s.name)),
+    );
+    li.append(name, line(s.upstream), line("Key sent as: " + rule(s)));
+    if (s.allow_origins && s.allow_origins.length) {
+      li.append(line("Web pages allowed: " + s.allow_origins.join(", ")));
+    }
+    li.append(actions);
+    list.append(li);
+  }
+}
+
+function showInjectFields() {
+  const inject = form.elements.inject.value;
+  for (const label of form.querySelectorAll("[data-for]")) {
+    label.hidden = label.dataset.for !== inject;
+  }
+}
+
+function reset() {
+  editing = null;
+  form.reset();
+  form.elements.name.readOnly = false;
+  form.elements.key.placeholder = "the API key";
+  $("form-title").textContent = "Add a shelf";
+  $("cancel").hidden = true;
+  showInjectFields();
+}
+
+function edit(s) {
+  reset();
+  editing = s.name;
+  const f = form.elements;
+  f.name.value = s.name;
+  f.name.readOnly = true; // renaming would orphan the key in the keychain
+  f.key.placeholder = "leave empty to keep the current key";
+  f.upstream.value = s.upstream;
+  f.inject.value = s.inject;
+  f.header.value = s.header || "";
+  f.query.value = s.query || "";
+  f.allow_origins.value = (s.allow_origins || []).join("\n");
+  $("form-title").textContent = "Edit shelf " + s.name;
+  $("cancel").hidden = false;
+  showInjectFields();
+  f.key.focus();
+}
+
+async function remove(name) {
+  if (!confirm("Delete shelf " + name + " and its key? This cannot be undone.")) return;
+  try {
+    await call("DELETE", "/shelves/" + encodeURIComponent(name));
+    if (editing === name) reset();
+    show("Deleted shelf " + name + ".", true);
+  } catch (err) {
+    show(err.message);
+  }
+  load();
+}
+
+form.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = form.elements;
+  const inject = f.inject.value;
+  const shelf = {
+    name: f.name.value.trim(),
+    key: f.key.value,
+    upstream: f.upstream.value.trim(),
+    inject,
+    header: inject === "header" ? f.header.value.trim() : "",
+    query: inject === "query" ? f.query.value.trim() : "",
+    allow_origins: f.allow_origins.value.split("\n").map((o) => o.trim()).filter(Boolean),
+  };
+  try {
+    if (editing) {
+      await call("PUT", "/shelves/" + encodeURIComponent(editing), shelf);
+    } else {
+      await call("POST", "/shelves", shelf);
+    }
+    show("Saved shelf " + shelf.name + ".", true);
+    reset();
+    load();
+  } catch (err) {
+    show(err.message);
+  } finally {
+    f.key.value = ""; // do not keep the key in the page longer than needed
+  }
+});
+
+form.elements.inject.addEventListener("change", showInjectFields);
+$("cancel").addEventListener("click", reset);
+
+$("quit").addEventListener("click", async () => {
+  if (!confirm("Stop API Cupboard? Apps that use the proxy will stop working until you start it again.")) return;
+  try {
+    await call("POST", "/quit");
+    document.querySelector("main").replaceChildren(line("API Cupboard has stopped. You can close this tab."));
+    $("quit").hidden = true;
+  } catch (err) {
+    show(err.message);
+  }
+});
+
+showInjectFields();
+load();
