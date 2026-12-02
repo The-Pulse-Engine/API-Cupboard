@@ -85,6 +85,12 @@ func TestRejectedShelves(t *testing.T) {
 		{"header with line break", with(func(s *Shelf) { s.Inject, s.Header = "header", "x-key\r\nX-Evil: 1" }), ErrBadInject},
 		{"header with space", with(func(s *Shelf) { s.Inject, s.Header = "header", "x key" }), ErrBadInject},
 		{"query without name", with(func(s *Shelf) { s.Inject = "query" }), ErrBadInject},
+		{"null origin", with(func(s *Shelf) { s.AllowOrigins = []string{"null"} }), ErrBadOrigin},
+		{"star origin", with(func(s *Shelf) { s.AllowOrigins = []string{"*"} }), ErrBadOrigin},
+		{"origin with path", with(func(s *Shelf) { s.AllowOrigins = []string{"http://localhost:3000/"} }), ErrBadOrigin},
+		{"origin in upper case", with(func(s *Shelf) { s.AllowOrigins = []string{"http://LocalHost:3000"} }), ErrBadOrigin},
+		{"origin with user", with(func(s *Shelf) { s.AllowOrigins = []string{"http://u@localhost:3000"} }), ErrBadOrigin},
+		{"file origin", with(func(s *Shelf) { s.AllowOrigins = []string{"file://"} }), ErrBadOrigin},
 	}
 	for _, c := range cases {
 		dir := t.TempDir()

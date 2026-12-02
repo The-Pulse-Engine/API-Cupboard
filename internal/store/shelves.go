@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"strings"
 	"time"
 )
 
@@ -17,6 +18,7 @@ var (
 	ErrBadUpstream = errors.New("upstream must be an https:// URL with a host and no user name or password")
 	ErrBadInject   = errors.New("inject must be bearer, basic, header (with a valid header name) or query (with a query name)")
 	ErrDuplicate   = errors.New("shelf name is used twice")
+	ErrBadOrigin   = errors.New("allow_origins entries must look like http://localhost:3000: a scheme and a host, in lower case, with no path")
 
 	// An HTTP header name is a token (RFC 9110, section 5.6.2).
 	validHeader = regexp.MustCompile("^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
@@ -40,6 +42,14 @@ func (s Shelf) Validate() error {
 	// A user name or password in the URL would be a secret in a plaintext file.
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil {
 		return fmt.Errorf("shelf %q: %w", s.Name, ErrBadUpstream)
+	}
+	// The proxy compares these to the browser's Origin header as plain strings.
+	// "null" and "*" would let sandboxed pages from any site spend the key.
+	for _, o := range s.AllowOrigins {
+		u, err := url.Parse(o)
+		if err != nil || u.Scheme != "http" && u.Scheme != "https" || u.Hostname() == "" || o != u.Scheme+"://"+strings.ToLower(u.Host) {
+			return fmt.Errorf("shelf %q: %w", s.Name, ErrBadOrigin)
+		}
 	}
 	switch {
 	case s.Inject == "bearer", s.Inject == "basic",
