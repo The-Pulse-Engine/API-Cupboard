@@ -86,9 +86,14 @@ func TestPutShelfEmptyKeyKeepsKey(t *testing.T) {
 	if err := PutShelf(path, s, "", true); !errors.Is(err, ErrBadKey) || strings.Contains(err.Error(), "=old") {
 		t.Fatalf("kept key in the upstream: err = %v", err)
 	}
-	// A new shelf has no key to keep.
-	if err := PutShelf(path, Shelf{Name: "c", Upstream: "https://x.com", Inject: "bearer"}, "", true); !errors.Is(err, ErrBadKey) {
-		t.Fatalf("new shelf without a key: err = %v", err)
+	// A new shelf has no key to keep, even when the keychain has one left over for its name.
+	if err := SaveKey("c", "leftover"); err != nil {
+		t.Fatal(err)
+	}
+	for _, replace := range []bool{false, true} {
+		if err := PutShelf(path, Shelf{Name: "c", Upstream: "https://x.com", Inject: "bearer"}, "", replace); !errors.Is(err, ErrBadKey) {
+			t.Fatalf("new shelf without a key, replace %v: err = %v", replace, err)
+		}
 	}
 	if got, _ := LoadShelves(path); len(got) != 1 || got[0].Upstream != "https://y.com" || got[0].Inject != "bearer" {
 		t.Fatalf("a refused change was saved: %v", got)

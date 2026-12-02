@@ -23,8 +23,8 @@ var (
 	saveShelves = SaveShelves
 )
 
-// CheckKey checks a key against its shelf. Errors never hold the key.
-func CheckKey(s Shelf, key string) error {
+// checkKey checks a key against its shelf. Errors never hold the key.
+func checkKey(s Shelf, key string) error {
 	switch {
 	case key == "":
 		return fmt.Errorf("%w: the key is empty", ErrBadKey)
@@ -71,12 +71,13 @@ func PutShelf(path string, s Shelf, key string, replace bool) error {
 	}
 	keep := key == ""
 	if keep {
-		if !hadKey {
+		// Only an existing shelf keeps its key: a new one must not pick up a key left behind in the keychain.
+		if idx < 0 || !hadKey {
 			return fmt.Errorf("shelf %q: %w: the shelf has no key yet, so enter one", s.Name, ErrBadKey)
 		}
 		key = oldKey // the checks below still apply: the upstream or inject mode may have changed
 	}
-	if err := CheckKey(s, key); err != nil {
+	if err := checkKey(s, key); err != nil {
 		return err
 	}
 	if !keep {
