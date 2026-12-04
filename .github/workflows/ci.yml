@@ -16,5 +16,11 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
+      - name: Check Go formatting
+        if: runner.os == 'Linux'
+        run: bash scripts/check-gofmt.sh
+      - name: Test the formatting check
+        if: runner.os == 'Linux'
+        run: bash scripts/test-check-gofmt.sh
       - run: go vet ./...
       - run: go test ./...
