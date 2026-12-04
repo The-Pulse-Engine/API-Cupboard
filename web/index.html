@@ -46,6 +46,14 @@
       </div>
     </form>
   </section>
+
+  <section aria-labelledby="log-title">
+    <h2 id="log-title">Request log</h2>
+    <p>The last 200 proxy requests, newest first. Queries, headers and bodies are not kept.</p>
+    <button id="refresh-log" type="button">Refresh</button>
+    <p id="log-empty" hidden>No requests yet.</p>
+    <ul id="log"></ul>
+  </section>
 </main>
 </body>
 </html>

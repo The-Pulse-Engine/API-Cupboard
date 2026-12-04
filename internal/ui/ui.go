@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/The-Pulse-Engine/API-Cupboard/internal/reqlog"
 	"github.com/The-Pulse-Engine/API-Cupboard/internal/store"
 	"github.com/The-Pulse-Engine/API-Cupboard/web"
 )
@@ -16,8 +17,9 @@ import (
 // Handler serves the page at / and the UI under /_ui/. The _ is not valid in a shelf
 // name, so the UI can never hide a shelf. Every other request goes to next, the proxy.
 // path is shelves.json, token is the session token that every API request must send
-// in the X-Cupboard-Token header, and quit stops cupboard serve.
-func Handler(path, token string, quit func(), next http.Handler) http.Handler {
+// in the X-Cupboard-Token header, and quit stops cupboard serve. Requests to next go into log.
+func Handler(path, token string, quit func(), log *reqlog.Log, next http.Handler) http.Handler {
+	next = log.Wrap(next)
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		http.ServeFileFS(w, r, web.Files, "index.html")
@@ -34,6 +36,10 @@ func Handler(path, token string, quit func(), next http.Handler) http.Handler {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(shelves) // Shelf has no key field, so no key is ever sent
+	})
+	mux.HandleFunc("GET /_ui/api/log", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(log.Entries())
 	})
 	mux.HandleFunc("POST /_ui/api/shelves", put(path, false))
 	mux.HandleFunc("PUT /_ui/api/shelves/{name}", put(path, true))

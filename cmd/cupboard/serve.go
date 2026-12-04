@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/The-Pulse-Engine/API-Cupboard/internal/proxy"
+	"github.com/The-Pulse-Engine/API-Cupboard/internal/reqlog"
 	"github.com/The-Pulse-Engine/API-Cupboard/internal/store"
 	"github.com/The-Pulse-Engine/API-Cupboard/internal/ui"
 )
@@ -62,7 +63,7 @@ func cmdServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		l.Close()
 		return fail(stderr, err)
 	}
-	srv := proxy.NewServer(l, ui.Handler(path, token, quit, proxy.Handler(load, store.ReadKey, nil)))
+	srv := proxy.NewServer(l, ui.Handler(path, token, quit, &reqlog.Log{}, proxy.Handler(load, store.ReadKey, nil)))
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(l) }()
 	fmt.Fprintf(stdout, "cupboard: proxy on http://127.0.0.1:%d, press Ctrl+C to stop\n", *port)

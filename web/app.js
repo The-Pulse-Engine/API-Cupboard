@@ -81,6 +81,22 @@ async function load() {
   }
 }
 
+async function loadLog() {
+  let entries;
+  try {
+    entries = await (await call("GET", "/log")).json();
+  } catch (err) {
+    show(err.message);
+    return;
+  }
+  $("log-empty").hidden = entries.length > 0;
+  $("log").replaceChildren(...entries.map((e) => {
+    const li = document.createElement("li");
+    li.textContent = [new Date(e.time).toLocaleTimeString(), e.method, e.path, e.status, e.latency_ms + " ms"].join("  ");
+    return li;
+  }));
+}
+
 function showInjectFields() {
   const inject = form.elements.inject.value;
   for (const label of form.querySelectorAll("[data-for]")) {
@@ -166,6 +182,7 @@ form.addEventListener("submit", async (e) => {
 
 form.elements.inject.addEventListener("change", showInjectFields);
 $("cancel").addEventListener("click", reset);
+$("refresh-log").addEventListener("click", loadLog);
 
 $("quit").addEventListener("click", async () => {
   if (!confirm("Stop API Cupboard? Apps that use the proxy will stop working until you start it again.")) return;
@@ -180,3 +197,4 @@ $("quit").addEventListener("click", async () => {
 
 showInjectFields();
 load();
+loadLog();

@@ -17,7 +17,7 @@
 
 ---
 
-> **Status:** In development. `add`, `list`, `remove`, `run`, `serve` and the web UI work today. The desktop icon, the request log and release binaries are still to come. See [`docs/project-plan.md`](docs/project-plan.md).
+> **Status:** In development. `add`, `list`, `remove`, `run`, `serve`, the web UI and its request log work today. The desktop icon and release binaries are still to come. See [`docs/project-plan.md`](docs/project-plan.md).
 
 ## Why
 

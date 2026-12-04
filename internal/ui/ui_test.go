@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/The-Pulse-Engine/API-Cupboard/internal/proxy"
+	"github.com/The-Pulse-Engine/API-Cupboard/internal/reqlog"
 	"github.com/The-Pulse-Engine/API-Cupboard/internal/store"
 	"github.com/zalando/go-keyring"
 )
@@ -30,7 +32,7 @@ func setup(t *testing.T) *env {
 	keyring.MockInit()
 	e := &env{path: filepath.Join(t.TempDir(), "shelves.json"), token: token}
 	next := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { e.nextTo = append(e.nextTo, r.URL.EscapedPath()) })
-	e.h = Handler(e.path, token, func() { e.quits++ }, next)
+	e.h = Handler(e.path, token, func() { e.quits++ }, &reqlog.Log{}, next)
 	return e
 }
 
@@ -195,6 +197,7 @@ func TestAPINeedsTheToken(t *testing.T) {
 			{"PUT", "/_ui/api/shelves/a", `{"key":"k2","upstream":"https://x.com","inject":"bearer"}`},
 			{"DELETE", "/_ui/api/shelves/a", ""},
 			{"POST", "/_ui/api/quit", ""},
+			{"GET", "/_ui/api/log", ""},
 			{"GET", "/_ui/api/nothing", ""},
 		} {
 			rec := e.send(r[0], r[1], page, r[2])
@@ -227,4 +230,38 @@ func TestUpstreamChangeNeedsConfirm(t *testing.T) {
 		t.Fatalf("confirmed upstream not saved: %v", got)
 	}
 	wantKey(t, "a", "k2")
+}
+
+// A known key goes through the real proxy, and must not show up in the log (security requirement 8).
+func TestLogHasNoKey(t *testing.T) {
+	const secret = "sk-known-secret"
+	keyring.MockInit()
+	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("key") != secret {
+			t.Errorf("upstream got %q, want the key", r.URL.RawQuery)
+		}
+	}))
+	defer ts.Close()
+	load := func() ([]store.Shelf, error) {
+		return []store.Shelf{{Name: "google", Upstream: ts.URL, Inject: "query", Query: "key"}}, nil
+	}
+	h := Handler(filepath.Join(t.TempDir(), "shelves.json"), token, func() {}, &reqlog.Log{},
+		proxy.Handler(load, func(string) (string, error) { return secret, nil }, ts.Client().Transport))
+
+	// The client sends a copy of the key too, in the query and a header; the proxy replaces both.
+	req := httptest.NewRequest("GET", page+"/google/v1/models?key="+secret+"&alt=json", nil)
+	req.Header.Set("Authorization", "Bearer "+secret)
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	wantStatus(t, "proxy", rec, 200)
+
+	req = httptest.NewRequest("GET", page+"/_ui/api/log", nil)
+	req.Header.Set("X-Cupboard-Token", token)
+	rec = httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	wantStatus(t, "log", rec, 200)
+	body := rec.Body.String()
+	if strings.Contains(body, secret) || !strings.Contains(body, `"shelf":"google","method":"GET","path":"/google/v1/models","status":200`) {
+		t.Fatalf("log = %s", body)
+	}
 }

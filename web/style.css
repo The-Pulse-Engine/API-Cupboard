@@ -15,3 +15,4 @@ input, select, textarea, button { font: inherit; padding: 0.4rem 0.6rem; }
 .actions { display: flex; gap: 0.5rem; }
 #message { padding: 0.5rem 0.75rem; border-radius: 6px; border: 1px solid #c33; }
 #message.ok { border-color: #3a3; }
+#log li { padding: 0.25rem 0.75rem; margin-bottom: 0.25rem; overflow-wrap: anywhere; font-family: ui-monospace, monospace; font-size: 0.9rem; }
