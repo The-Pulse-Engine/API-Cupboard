@@ -157,15 +157,16 @@ form.addEventListener("submit", async (e) => {
     query: inject === "query" ? f.query.value.trim() : "",
     allow_origins: f.allow_origins.value.split("\n").map((o) => o.trim()).filter(Boolean),
   };
+  if (editing && shelf.upstream !== editing.upstream) {
+    // The key goes to the new URL, so ask first. The server refuses the change without this flag.
+    // Ask before the try, so that Cancel keeps what the user typed.
+    const sure = confirm("Send the key of shelf " + editing.name + " to a new upstream URL?\n\nOld: " +
+      editing.upstream + "\nNew: " + shelf.upstream + "\n\nOnly confirm if you trust the new server.");
+    if (!sure) return;
+    shelf.confirm_upstream = true;
+  }
   try {
     if (editing) {
-      if (shelf.upstream !== editing.upstream) {
-        // The key goes to the new URL, so ask first. The server refuses the change without this flag.
-        const sure = confirm("Send the key of shelf " + editing.name + " to a new upstream URL?\n\nOld: " +
-          editing.upstream + "\nNew: " + shelf.upstream + "\n\nOnly confirm if you trust the new server.");
-        if (!sure) return;
-        shelf.confirm_upstream = true;
-      }
       await call("PUT", "/shelves/" + encodeURIComponent(editing.name), shelf);
     } else {
       await call("POST", "/shelves", shelf);
