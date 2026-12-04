@@ -121,7 +121,9 @@ The proxy refuses calls from web pages (requests with an `Origin` header) with 4
 
 ### 3. Open the UI
 
-Start `cupboard serve` and open http://127.0.0.1:9090/ in your browser. A desktop icon that does both steps is planned.
+Start `cupboard serve` and open the link that it prints, for example `http://127.0.0.1:9090/?token=...`. The token changes each time `cupboard serve` starts. If the output goes to a file and not to a console, `cupboard serve` prints the path of the `ui-link` file instead, which holds the same link. A desktop icon that does both steps is planned.
+
+When you change the upstream URL of a shelf, the UI asks you to confirm, because the key then goes to the new server.
 
 ## Commands
 
@@ -138,7 +140,8 @@ Start `cupboard serve` and open http://127.0.0.1:9090/ in your browser. A deskto
 - Keys are stored in the OS keychain.
 - The proxy and UI listen only on `127.0.0.1`.
 - The proxy rejects unknown `Host` headers and browser requests, to stop DNS rebinding and malicious websites.
-- The UI accepts changes only from its own page. A session token and a confirm step for upstream changes are planned.
+- The UI needs a session token that changes each time `cupboard serve` starts, and it accepts changes only from its own page.
+- A change to a shelf's upstream URL in the UI needs a confirm step.
 - Keys go only to `https://` upstreams and never appear in logs.
 
 **Known limit:** any program that runs as your user account can call the proxy or `cupboard run`. API Cupboard protects your keys from your repos, logs and network. It does not protect them from malware on your machine.

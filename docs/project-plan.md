@@ -123,7 +123,7 @@ Four weeks, one milestone each week. Each week ends with a working, tagged build
 ### Week 3: UI, log and launcher (`v0.3.0`)
 
 - [x] Embedded UI: shelf table, add/edit form, Quit button
-- [ ] Session token, confirm step for upstream URL changes (checks 5, 6)
+- [x] Session token, confirm step for upstream URL changes (checks 5, 6)
 - [ ] Request log: last 200 requests, no secrets (check 8)
 - [ ] Launcher: start-if-not-running, then open the browser
 - [ ] Windows shortcut with icon and Linux `.desktop` file

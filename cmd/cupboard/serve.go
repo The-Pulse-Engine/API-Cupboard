@@ -2,12 +2,15 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -43,10 +46,32 @@ func cmdServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(stderr, err)
 	}
-	srv := proxy.NewServer(l, ui.Handler(path, quit, proxy.Handler(load, store.ReadKey, nil)))
+	// A new session token on each start (security requirement 5). Write the link only after the
+	// port opened, so a second serve that fails on a busy port keeps the running one's link.
+	b := make([]byte, 32)
+	rand.Read(b) // never fails since Go 1.24
+	token := hex.EncodeToString(b)
+	link := fmt.Sprintf("http://127.0.0.1:%d/?token=%s", *port, token)
+	linkPath := filepath.Join(filepath.Dir(path), "ui-link")
+	os.Remove(linkPath) // WriteFile sets 0600 only on a new file
+	err = os.MkdirAll(filepath.Dir(linkPath), 0o700)
+	if err == nil {
+		err = os.WriteFile(linkPath, []byte(link+"\n"), 0o600)
+	}
+	if err != nil {
+		l.Close()
+		return fail(stderr, err)
+	}
+	srv := proxy.NewServer(l, ui.Handler(path, token, quit, proxy.Handler(load, store.ReadKey, nil)))
 	errc := make(chan error, 1)
 	go func() { errc <- srv.Serve(l) }()
-	fmt.Fprintf(stdout, "cupboard: proxy and UI on http://127.0.0.1:%d, press Ctrl+C to stop\n", *port)
+	fmt.Fprintf(stdout, "cupboard: proxy on http://127.0.0.1:%d, press Ctrl+C to stop\n", *port)
+	// Print the link only on a console: redirected output can end up in a log file.
+	if _, ok := consoleFd(stdout); ok {
+		fmt.Fprintf(stdout, "cupboard: open the UI at %s\n", link)
+	} else {
+		fmt.Fprintf(stdout, "cupboard: the UI link is in %s\n", linkPath)
+	}
 
 	select {
 	case err := <-errc:
