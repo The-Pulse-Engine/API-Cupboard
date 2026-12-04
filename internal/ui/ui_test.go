@@ -208,6 +208,13 @@ func TestAPINeedsTheToken(t *testing.T) {
 		}
 		wantStatus(t, "page with token "+bad, e.send("GET", "/", "", ""), 200)
 	}
+	// A path that is not clean must not slip past the token: the mux redirects it and runs nothing.
+	e.token = ""
+	for _, target := range []string{"/_ui/./api/quit", "/_ui//api/quit", "/_ui/x/../api/quit"} {
+		if rec := e.send("POST", target, page, ""); rec.Code < 300 || e.quits != 0 {
+			t.Errorf("POST %s without token: status %d, quits %d", target, rec.Code, e.quits)
+		}
+	}
 	if got := e.shelves(t); len(got) != 1 || e.quits != 0 {
 		t.Fatalf("a refused request changed something: %v, quits %d", got, e.quits)
 	}
@@ -235,7 +242,6 @@ func TestUpstreamChangeNeedsConfirm(t *testing.T) {
 // A known key goes through the real proxy, and must not show up in the log (security requirement 8).
 func TestLogHasNoKey(t *testing.T) {
 	const secret = "sk-known-secret"
-	keyring.MockInit()
 	ts := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("key") != secret {
 			t.Errorf("upstream got %q, want the key", r.URL.RawQuery)

@@ -25,7 +25,22 @@ func Handler(path, token string, quit func(), log *reqlog.Log, next http.Handler
 		http.ServeFileFS(w, r, web.Files, "index.html")
 	})
 	mux.Handle("GET /_ui/", http.StripPrefix("/_ui/", http.FileServerFS(web.Files)))
-	mux.HandleFunc("GET /_ui/api/shelves", func(w http.ResponseWriter, r *http.Request) {
+
+	// The page and its files hold no secret; every API route needs the token (security requirement 5).
+	// The check sits on the routes, so it covers every path that the mux sends to one.
+	// A header, not a cookie: cookies ignore the port, so the browser would also
+	// send a cookie for 127.0.0.1:9090 to every other server on 127.0.0.1.
+	api := func(pattern string, h http.HandlerFunc) {
+		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
+			if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Cupboard-Token")), []byte(token)) != 1 {
+				http.Error(w, "cupboard: no or wrong session token, open the UI with the link that cupboard serve printed", http.StatusUnauthorized)
+				return
+			}
+			h(w, r)
+		})
+	}
+	api("GET /_ui/api/", http.NotFound) // the file server never answers under api/
+	api("GET /_ui/api/shelves", func(w http.ResponseWriter, r *http.Request) {
 		shelves, err := store.LoadShelves(path)
 		if err != nil {
 			fail(w, err)
@@ -37,20 +52,20 @@ func Handler(path, token string, quit func(), log *reqlog.Log, next http.Handler
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(shelves) // Shelf has no key field, so no key is ever sent
 	})
-	mux.HandleFunc("GET /_ui/api/log", func(w http.ResponseWriter, r *http.Request) {
+	api("GET /_ui/api/log", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(log.Entries())
 	})
-	mux.HandleFunc("POST /_ui/api/shelves", put(path, false))
-	mux.HandleFunc("PUT /_ui/api/shelves/{name}", put(path, true))
-	mux.HandleFunc("DELETE /_ui/api/shelves/{name}", func(w http.ResponseWriter, r *http.Request) {
+	api("POST /_ui/api/shelves", put(path, false))
+	api("PUT /_ui/api/shelves/{name}", put(path, true))
+	api("DELETE /_ui/api/shelves/{name}", func(w http.ResponseWriter, r *http.Request) {
 		if err := store.RemoveShelf(path, r.PathValue("name")); err != nil {
 			fail(w, err)
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
-	mux.HandleFunc("POST /_ui/api/quit", func(w http.ResponseWriter, r *http.Request) {
+	api("POST /_ui/api/quit", func(w http.ResponseWriter, r *http.Request) {
 		// Answer first: cupboard serve waits for open requests when it stops, this one too.
 		w.WriteHeader(http.StatusNoContent)
 		quit()
@@ -73,13 +88,6 @@ func Handler(path, token string, quit func(), log *reqlog.Log, next http.Handler
 		// The Host check already ran, so r.Host is this server.
 		if r.Method != http.MethodGet && r.Method != http.MethodHead && r.Header.Get("Origin") != "http://"+strings.ToLower(r.Host) {
 			http.Error(w, "cupboard: UI changes must come from the cupboard page itself", http.StatusForbidden)
-			return
-		}
-		// The page and its files hold no secret; the API needs the token (security requirement 5).
-		// A header, not a cookie: cookies ignore the port, so the browser would also
-		// send a cookie for 127.0.0.1:9090 to every other server on 127.0.0.1.
-		if strings.HasPrefix(r.URL.Path, "/_ui/api/") && subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Cupboard-Token")), []byte(token)) != 1 {
-			http.Error(w, "cupboard: no or wrong session token, open the UI with the link that cupboard serve printed", http.StatusUnauthorized)
 			return
 		}
 		mux.ServeHTTP(w, r)
@@ -112,7 +120,7 @@ func put(path string, replace bool) http.HandlerFunc {
 			}
 			i := slices.IndexFunc(shelves, func(s store.Shelf) bool { return s.Name == req.Name })
 			if i >= 0 && shelves[i].Upstream != req.Upstream && !req.ConfirmUpstream {
-				http.Error(w, "cupboard: the upstream URL changes, so the change needs confirm_upstream", http.StatusConflict)
+				http.Error(w, "cupboard: the upstream URL changed since the page loaded, or the change needs a confirm; reload the page and try again", http.StatusConflict)
 				return
 			}
 		}

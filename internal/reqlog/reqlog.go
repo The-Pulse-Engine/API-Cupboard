@@ -64,7 +64,15 @@ func (l *Log) Wrap(next http.Handler) http.Handler {
 			if !store.ValidName(shelf) {
 				shelf = ""
 			}
-			l.add(Entry{Time: start, Shelf: shelf, Method: r.Method, Path: path, Status: sw.status(), LatencyMS: time.Since(start).Milliseconds()})
+			method := r.Method
+			if len(method) > 16 { // Go accepts any token as a method, up to 1 MB
+				method = "OTHER"
+			}
+			status := sw.status()
+			if sw.code == 0 && r.Header.Get("Upgrade") != "" {
+				status = http.StatusSwitchingProtocols // the proxy took over the connection and wrote 101 itself
+			}
+			l.add(Entry{Time: start, Shelf: shelf, Method: method, Path: path, Status: status, LatencyMS: time.Since(start).Milliseconds()})
 		}()
 		next.ServeHTTP(sw, r)
 	})

@@ -51,6 +51,10 @@ func TestEntryFields(t *testing.T) {
 	serve(h, "GET", "/stream/x")
 	serve(h, "GET", "/%5Fui/x")
 	serve(h, "GET", "/"+strings.Repeat("a", 2000))
+	serve(h, strings.Repeat("M", 17), "/a/x")
+	up := httptest.NewRequest("GET", "/ws/x", nil)
+	up.Header.Set("Upgrade", "websocket") // the handler writes nothing, as when the proxy hijacks
+	h.ServeHTTP(httptest.NewRecorder(), up)
 	func() {
 		defer func() { recover() }()
 		serve(h, "GET", "/gone/x")
@@ -59,6 +63,8 @@ func TestEntryFields(t *testing.T) {
 	got := l.Entries()
 	want := []Entry{
 		{Shelf: "gone", Method: "GET", Path: "/gone/x", Status: 200},
+		{Shelf: "ws", Method: "GET", Path: "/ws/x", Status: 101},
+		{Shelf: "a", Method: "OTHER", Path: "/a/x", Status: 200},
 		{Shelf: "", Method: "GET", Path: "/" + strings.Repeat("a", 299) + "...", Status: 200},
 		{Shelf: "", Method: "GET", Path: "/%5Fui/x", Status: 200},
 		{Shelf: "stream", Method: "GET", Path: "/stream/x", Status: 200},

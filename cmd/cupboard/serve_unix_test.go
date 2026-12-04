@@ -8,11 +8,15 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/The-Pulse-Engine/API-Cupboard/internal/store"
 )
 
 // startServe runs cupboard serve on a free port until the test sends a signal.
@@ -63,8 +67,17 @@ func stopServe(t *testing.T, done chan int) {
 func TestServeStopsCleanlyOnSignal(t *testing.T) {
 	_, done, out := startServe(t)
 	stopServe(t, done)
-	if !strings.Contains(out.String(), "proxy stopped") {
-		t.Fatalf("stdout %q", out.String())
+	// Not a console, so the token stays out of stdout, which can go to a log file.
+	if s := out.String(); !strings.Contains(s, "proxy stopped") || strings.Contains(s, "token=") || !strings.Contains(s, "ui-link") {
+		t.Fatalf("stdout %q", s)
+	}
+	path, err := store.ShelvesPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(filepath.Join(filepath.Dir(path), "ui-link"))
+	if err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("ui-link: %v, %v; want mode 0600", info, err)
 	}
 }
 
