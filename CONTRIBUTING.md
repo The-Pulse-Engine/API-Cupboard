@@ -58,6 +58,18 @@ go test ./...
 - Never log, print or return secrets in errors.
 - Do not weaken a security check to make a test pass.
 
+## Changes that always wait for a maintainer
+
+A pull request waits for a maintainer's own review, however small it is, when it does one of these things:
+
+- It changes `.github/`, dependency files, shell scripts, a Makefile, test setup such as `conftest.py`, `LICENSE`, `SECURITY.md`, this file or `docs/project-plan.md`.
+- It changes crypto, authentication or key handling.
+- It changes more than 600 lines.
+- It contains text that a person cannot see on GitHub, such as zero-width or direction-override characters. The `Hidden text` check fails such a pull request.
+- Its description, comments, commit messages or code address an AI tool or try to give instructions to a reviewer.
+
+Write your pull request for the people who read it. Text that tries to steer a review counts against the pull request.
+
 ## Commit messages
 
 Use a short summary line in the imperative mood, for example:
