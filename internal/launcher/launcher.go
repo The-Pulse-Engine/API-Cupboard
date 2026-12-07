@@ -33,6 +33,12 @@ func Open(linkPath string, port int) error {
 	return browse(link)
 }
 
+// Link is the UI link with the session token. cupboard serve writes it to ui-link,
+// and Open reads it back, so both must use this one format.
+func Link(port int, token string) string {
+	return fmt.Sprintf("http://127.0.0.1:%d/?token=%s", port, token)
+}
+
 var (
 	errNotRunning = errors.New("nothing listens on the port")
 	errStaleLink  = errors.New("the ui-link file holds no valid link for this cupboard")
@@ -58,7 +64,7 @@ func probe(linkPath string, port int) (string, error) {
 	}
 	data, _ := os.ReadFile(linkPath)
 	link := strings.TrimSpace(string(data))
-	token, ok := strings.CutPrefix(link, base+"/?token=")
+	token, ok := strings.CutPrefix(link, Link(port, ""))
 	if !ok || token == "" {
 		return "", errStaleLink
 	}
@@ -108,6 +114,10 @@ func start(linkPath string, port int) (string, error) {
 		}
 		select {
 		case <-exited:
+			// After two quick clicks, this serve can stop on the busy port while the other one starts.
+			if link, err := probe(linkPath, port); err == nil {
+				return link, nil
+			}
 			return "", fmt.Errorf("cupboard serve stopped right after it started; run cupboard serve --port %d in a terminal to see why", port)
 		case <-time.After(100 * time.Millisecond):
 		}

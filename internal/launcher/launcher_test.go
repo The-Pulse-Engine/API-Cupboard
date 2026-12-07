@@ -1,7 +1,6 @@
 package launcher
 
 import (
-	"fmt"
 	"net"
 	"net/http"
 	"os"
@@ -42,9 +41,10 @@ func cupboard(t *testing.T, l net.Listener, linkPath, token string) string {
 	srv := proxy.NewServer(l, h)
 	go srv.Serve(l)
 	t.Cleanup(func() { srv.Close() })
-	link := fmt.Sprintf("http://127.0.0.1:%d/?token=%s", port, token)
+	link := Link(port, token)
+	// Error, not Fatal: TestOpenStartsServe calls this from another goroutine.
 	if err := os.WriteFile(linkPath, []byte(link+"\n"), 0o600); err != nil {
-		t.Fatal(err)
+		t.Error(err)
 	}
 	return link
 }
@@ -77,7 +77,7 @@ func TestOpenStaleLink(t *testing.T) {
 	l := listen(t)
 	port := l.Addr().(*net.TCPAddr).Port
 	cupboard(t, l, linkPath, "new")
-	os.WriteFile(linkPath, []byte(fmt.Sprintf("http://127.0.0.1:%d/?token=old\n", port)), 0o600)
+	os.WriteFile(linkPath, []byte(Link(port, "old")+"\n"), 0o600)
 	opened, starts := stub(t, func(int) (<-chan struct{}, error) { return nil, nil })
 	err := Open(linkPath, port)
 	if err == nil || !strings.Contains(err.Error(), "holds no link") || *starts != 0 || len(*opened) != 0 {
@@ -100,7 +100,7 @@ func TestOpenForeignServer(t *testing.T) {
 		go srv.Serve(l)
 		t.Cleanup(func() { srv.Close() })
 		linkPath := filepath.Join(t.TempDir(), "ui-link")
-		os.WriteFile(linkPath, []byte(fmt.Sprintf("http://127.0.0.1:%d/?token=secret\n", port)), 0o600)
+		os.WriteFile(linkPath, []byte(Link(port, "secret")+"\n"), 0o600)
 		opened, starts := stub(t, func(int) (<-chan struct{}, error) { return nil, nil })
 		err := Open(linkPath, port)
 		if err == nil || !strings.Contains(err.Error(), "another program") || *starts != 0 || len(*opened) != 0 || sawToken.Load() {
@@ -114,7 +114,7 @@ func TestOpenStartsServe(t *testing.T) {
 	l := listen(t)
 	port := l.Addr().(*net.TCPAddr).Port
 	l.Close()
-	os.WriteFile(linkPath, []byte(fmt.Sprintf("http://127.0.0.1:%d/?token=old\n", port)), 0o600)
+	os.WriteFile(linkPath, []byte(Link(port, "old")+"\n"), 0o600)
 	links := make(chan string, 1)
 	opened, starts := stub(t, func(p int) (<-chan struct{}, error) {
 		if p != port {

@@ -173,9 +173,11 @@ eval "$(gnome-keyring-daemon --start --components=secrets)"
 
 Then retry the `cupboard` command.
 
-To add API Cupboard to your app launcher (rofi, wofi or your desktop's menu), run this from the repo folder:
+To add API Cupboard to your app launcher (rofi, wofi or your desktop's menu), copy the shortcut and the icon from a clone of this repo:
 
 ```sh
+git clone https://github.com/The-Pulse-Engine/API-Cupboard.git
+cd API-Cupboard
 install -Dm644 assets/api-cupboard.desktop ~/.local/share/applications/api-cupboard.desktop
 install -Dm644 assets/logo.png ~/.local/share/icons/hicolor/512x512/apps/api-cupboard.png
 ```
