@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -70,11 +69,11 @@ func TestServeStopsOnQuit(t *testing.T) {
 // uiToken reads the token from the ui-link file that serve writes, or "" if there is none yet.
 func uiToken(t *testing.T) string {
 	t.Helper()
-	path, err := store.ShelvesPath()
+	path, err := store.UILinkPath()
 	if err != nil {
 		t.Fatal(err)
 	}
-	data, err := os.ReadFile(filepath.Join(filepath.Dir(path), "ui-link"))
+	data, err := os.ReadFile(path)
 	if err != nil {
 		return ""
 	}

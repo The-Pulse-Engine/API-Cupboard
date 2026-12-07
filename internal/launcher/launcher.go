@@ -1,0 +1,143 @@
+// Package launcher opens the cupboard UI in the browser. It starts cupboard serve first
+// if no cupboard runs on the port. The desktop shortcut runs it as cupboard open.
+package launcher
+
+import (
+	"bytes"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// Open opens the UI of the cupboard on port in the browser. If nothing listens on the
+// port, it first starts cupboard serve in the background and waits until it answers.
+// linkPath is the ui-link file that cupboard serve writes.
+func Open(linkPath string, port int) error {
+	link, err := probe(linkPath, port)
+	if errors.Is(err, errStaleLink) {
+		return fmt.Errorf("a cupboard serve runs on port %d, but %s holds no link for it; stop that serve and run cupboard open again", port, linkPath)
+	}
+	if errors.Is(err, errNotRunning) {
+		link, err = start(linkPath, port)
+	}
+	if err != nil {
+		return err
+	}
+	return browse(link)
+}
+
+var (
+	errNotRunning = errors.New("nothing listens on the port")
+	errStaleLink  = errors.New("the ui-link file holds no valid link for this cupboard")
+	client        = &http.Client{Timeout: 3 * time.Second}
+)
+
+// probe returns the UI link if a cupboard answers on port and accepts the token in linkPath.
+// It sends the token only after the server showed that it is a cupboard, so another
+// program on the port never sees the token.
+func probe(linkPath string, port int) (string, error) {
+	base := fmt.Sprintf("http://127.0.0.1:%d", port)
+	status, body, err := get(base+"/_ui/api/shelves", "")
+	if err != nil {
+		var op *net.OpError
+		if errors.As(err, &op) && op.Op == "dial" {
+			return "", errNotRunning
+		}
+		return "", fmt.Errorf("port %d is used by another program, not by cupboard serve: %w", port, err)
+	}
+	// Without the token, every cupboard API route answers 401 with a "cupboard:" message.
+	if status != http.StatusUnauthorized || !bytes.HasPrefix(body, []byte("cupboard:")) {
+		return "", fmt.Errorf("port %d is used by another program, not by cupboard serve", port)
+	}
+	data, _ := os.ReadFile(linkPath)
+	link := strings.TrimSpace(string(data))
+	token, ok := strings.CutPrefix(link, base+"/?token=")
+	if !ok || token == "" {
+		return "", errStaleLink
+	}
+	if status, _, err = get(base+"/_ui/api/shelves", token); err != nil {
+		return "", err
+	}
+	if status != http.StatusOK {
+		return "", errStaleLink // an old link from an earlier cupboard serve
+	}
+	return link, nil
+}
+
+func get(url, token string) (int, []byte, error) {
+	req, err := http.NewRequest("GET", url, nil)
+	if err != nil {
+		return 0, nil, err
+	}
+	if token != "" {
+		req.Header.Set("X-Cupboard-Token", token)
+	}
+	resp, err := client.Do(req)
+	if err != nil {
+		return 0, nil, err
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
+	return resp.StatusCode, body, nil
+}
+
+// startTimeout is how long Open waits for a new cupboard serve to answer.
+var startTimeout = 15 * time.Second
+
+// start starts cupboard serve and waits until it answers and has written its link.
+func start(linkPath string, port int) (string, error) {
+	exited, err := startServe(port)
+	if err != nil {
+		return "", err
+	}
+	deadline := time.Now().Add(startTimeout)
+	for {
+		link, err := probe(linkPath, port)
+		if err == nil {
+			return link, nil
+		}
+		if !errors.Is(err, errNotRunning) && !errors.Is(err, errStaleLink) {
+			return "", err
+		}
+		select {
+		case <-exited:
+			return "", fmt.Errorf("cupboard serve stopped right after it started; run cupboard serve --port %d in a terminal to see why", port)
+		case <-time.After(100 * time.Millisecond):
+		}
+		if time.Now().After(deadline) {
+			return "", fmt.Errorf("cupboard serve did not answer on port %d within %v; run cupboard serve --port %d in a terminal to see why", port, startTimeout, port)
+		}
+	}
+}
+
+// startServe starts this binary as cupboard serve, detached from the terminal. The
+// channel closes when that process ends. Tests replace it.
+var startServe = func(port int) (<-chan struct{}, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return nil, err
+	}
+	cmd := exec.Command(exe, "serve", "--port", strconv.Itoa(port))
+	cmd.SysProcAttr = detached
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	exited := make(chan struct{})
+	go func() {
+		cmd.Wait()
+		close(exited)
+	}()
+	return exited, nil
+}
+
+// browse opens link in the default browser. Tests replace it.
+var browse = func(link string) error {
+	return browserCommand(link).Start()
+}

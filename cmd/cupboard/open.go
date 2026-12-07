@@ -1,0 +1,31 @@
+package main
+
+import (
+	"flag"
+	"fmt"
+	"io"
+
+	"github.com/The-Pulse-Engine/API-Cupboard/internal/launcher"
+	"github.com/The-Pulse-Engine/API-Cupboard/internal/store"
+)
+
+func cmdOpen(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("open", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	port := fs.Int("port", 9090, "port on 127.0.0.1")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if fs.NArg() != 0 || *port < 1 || *port > 65535 {
+		fmt.Fprintln(stderr, "usage: cupboard open [--port N], with N from 1 to 65535")
+		return 2
+	}
+	linkPath, err := store.UILinkPath()
+	if err != nil {
+		return fail(stderr, err)
+	}
+	if err := launcher.Open(linkPath, *port); err != nil {
+		return fail(stderr, err)
+	}
+	return 0
+}

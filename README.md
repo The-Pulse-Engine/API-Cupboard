@@ -121,7 +121,7 @@ The proxy refuses calls from web pages (requests with an `Origin` header) with 4
 
 ### 3. Open the UI
 
-Start `cupboard serve` and open the link that it prints, for example `http://127.0.0.1:9090/?token=...`. The token changes each time `cupboard serve` starts. If the output goes to a file and not to a console, `cupboard serve` prints the path of the `ui-link` file instead, which holds the same link. A desktop icon that does both steps is planned.
+Start `cupboard serve` and open the link that it prints, for example `http://127.0.0.1:9090/?token=...`. The token changes each time `cupboard serve` starts. If the output goes to a file and not to a console, `cupboard serve` prints the path of the `ui-link` file instead, which holds the same link. `cupboard open` does both steps: it starts `cupboard serve` in the background if no cupboard runs on the port, then opens the link in your browser.
 
 When you change the upstream URL of a shelf, the UI asks you to confirm, because the key then goes to the new server.
 
@@ -131,6 +131,7 @@ When you change the upstream URL of a shelf, the UI asks you to confirm, because
 | --- | --- |
 | `cupboard add <shelf>` | Add a key and its upstream settings |
 | `cupboard list` | Show all shelves (never shows key values) |
+| `cupboard open` | Open the UI in the browser, and start `cupboard serve` first if it is not running |
 | `cupboard remove <shelf>` | Delete a shelf and its key |
 | `cupboard run -- <cmd>` | Run a command with keys as env vars |
 | `cupboard serve` | Start the proxy and the web UI |

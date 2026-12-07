@@ -83,6 +83,16 @@ func ShelvesPath() (string, error) {
 	return filepath.Join(dir, "api-cupboard", "shelves.json"), nil
 }
 
+// UILinkPath is the ui-link file next to shelves.json. cupboard serve writes the UI link
+// with its session token there, and cupboard open reads it.
+func UILinkPath() (string, error) {
+	path, err := ShelvesPath()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(filepath.Dir(path), "ui-link"), nil
+}
+
 func LoadShelves(path string) ([]Shelf, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {

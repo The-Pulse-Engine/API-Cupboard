@@ -53,9 +53,11 @@ func cmdServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	rand.Read(b) // never fails since Go 1.24
 	token := hex.EncodeToString(b)
 	link := fmt.Sprintf("http://127.0.0.1:%d/?token=%s", *port, token)
-	linkPath := filepath.Join(filepath.Dir(path), "ui-link")
-	os.Remove(linkPath) // WriteFile sets 0600 only on a new file
-	err = os.MkdirAll(filepath.Dir(linkPath), 0o700)
+	linkPath, err := store.UILinkPath()
+	if err == nil {
+		os.Remove(linkPath) // WriteFile sets 0600 only on a new file
+		err = os.MkdirAll(filepath.Dir(linkPath), 0o700)
+	}
 	if err == nil {
 		err = os.WriteFile(linkPath, []byte(link+"\n"), 0o600)
 	}

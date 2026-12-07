@@ -16,6 +16,7 @@ const usage = `usage: cupboard <command> [arguments]
 commands:
   add <shelf>       save a key and its shelf settings
   list              show all shelves
+  open              open the UI in the browser, start serve first if needed
   remove <shelf>    delete a shelf and its key
   run -- <command>  start a command with the keys as env vars
   serve             start the local proxy
@@ -48,6 +49,7 @@ func cli(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	commands := map[string]command{
 		"add":    cmdAdd,
 		"list":   cmdList,
+		"open":   cmdOpen,
 		"remove": cmdRemove,
 		"run":    cmdRun,
 		"serve":  cmdServe,
