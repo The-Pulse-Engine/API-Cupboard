@@ -25,7 +25,14 @@ func cmdServe(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	port := fs.Int("port", 9090, "port on 127.0.0.1")
+	fs.Usage = func() {
+		fmt.Fprintln(stderr, "usage: cupboard serve [--port N]")
+		fs.PrintDefaults()
+	}
 	if err := fs.Parse(args); err != nil {
+				if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
 		return 2
 	}
 	if fs.NArg() != 0 || *port < 1 || *port > 65535 {

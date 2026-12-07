@@ -20,6 +20,29 @@ func TestUsage(t *testing.T) {
 			t.Errorf("%v: code %d, stderr %q", args, code, stderr)
 		}
 	}
+	for _, args := range [][]string{
+		{"-h"},
+		{"--help"},
+		{"add", "-h"},
+		{"add", "--help"},
+		{"list", "-h"},
+		{"list", "--help"},
+		{"remove", "-h"},
+		{"remove", "--help"},
+		{"run", "-h"},
+		{"run", "--help"},
+		{"serve", "-h"},
+		{"serve", "--help"},
+		{"open", "-h"},
+		{"open", "--help"},
+		{"install-shortcut", "-h"},
+		{"install-shortcut", "--help"},
+	} {
+		_, stderr, code := runCLI(t, "", args...)
+		if code != 0 || !strings.Contains(stderr, "usage: cupboard") {
+			t.Errorf("%v: code %d, stderr %q", args, code, stderr)
+		}
+	}
 }
 
 func TestVersion(t *testing.T) {
