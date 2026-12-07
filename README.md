@@ -160,7 +160,7 @@ Run this once to make an "API Cupboard" shortcut with the icon on the desktop an
 cupboard install-shortcut
 ```
 
-The shortcut runs `cupboard open`. If you move `cupboard.exe`, run the command again.
+The shortcut runs `cupboard open --notify` to show a dialog if the UI cannot open. Run `cupboard install-shortcut` again to update an existing shortcut or after moving `cupboard.exe`. The dialog gives the launch failure reason; run `cupboard open` in a terminal for system details or file paths.
 
 ### Linux
 
@@ -172,6 +172,8 @@ eval "$(gnome-keyring-daemon --start --components=secrets)"
 ```
 
 Then retry the `cupboard` command.
+
+The launcher uses `cupboard open --notify`. If the UI cannot open, it shows the launch failure reason when `notify-send` is installed. Run `cupboard open` in a terminal for the full error or if notifications are unavailable.
 
 To add API Cupboard to your app launcher (rofi, wofi or your desktop's menu), copy the shortcut and the icon from a clone of this repo:
 

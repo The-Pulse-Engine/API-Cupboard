@@ -16,13 +16,35 @@ import (
 	"time"
 )
 
+// openError keeps the terminal detail separate from the desktop diagnostic.
+type openError struct {
+	err    error
+	reason string
+}
+
+func (e *openError) Error() string { return e.err.Error() }
+
+func (e *openError) Unwrap() error { return e.err }
+
+// NotificationReason returns only an explicitly curated reason. In particular,
+// never derive desktop text from an arbitrary error or an OS/HTTP cause.
+func NotificationReason(err error) string {
+	if e, ok := err.(*openError); ok {
+		return e.reason
+	}
+	return ""
+}
+
 // Open opens the UI of the cupboard on port in the browser. If nothing listens on the
 // port, it first starts cupboard serve in the background and waits until it answers.
 // linkPath is the ui-link file that cupboard serve writes.
 func Open(linkPath string, port int) error {
 	link, err := probe(linkPath, port)
 	if errors.Is(err, errStaleLink) {
-		return fmt.Errorf("a cupboard serve runs on port %d, but %s holds no link for it; stop that serve and run cupboard open again", port, linkPath)
+		return &openError{
+			err:    fmt.Errorf("a cupboard serve runs on port %d, but %s holds no link for it; stop that serve and run cupboard open again", port, linkPath),
+			reason: fmt.Sprintf("A cupboard serve runs on port %d, but its UI link is missing or invalid. Stop that serve and try again.", port),
+		}
 	}
 	if errors.Is(err, errNotRunning) {
 		link, err = start(linkPath, port)
@@ -31,7 +53,10 @@ func Open(linkPath string, port int) error {
 		return err
 	}
 	if err := browse(link); err != nil {
-		return fmt.Errorf("could not open the browser (%v); open the link in %s by hand", err, linkPath)
+		return &openError{
+			err:    fmt.Errorf("could not open the browser (%v); open the link in %s by hand", err, linkPath),
+			reason: "Could not open the browser. Run cupboard open in a terminal for the link-file location.",
+		}
 	}
 	return nil
 }
@@ -59,11 +84,13 @@ func probe(linkPath string, port int) (string, error) {
 		if errors.As(err, &op) && op.Op == "dial" {
 			return "", errNotRunning
 		}
-		return "", fmt.Errorf("port %d is used by another program, not by cupboard serve: %w", port, err)
+		reason := fmt.Sprintf("port %d is used by another program, not by cupboard serve", port)
+		return "", &openError{err: fmt.Errorf("%s: %w", reason, err), reason: reason}
 	}
 	// Without the token, every cupboard API route answers 401 with a "cupboard:" message.
 	if status != http.StatusUnauthorized || !bytes.HasPrefix(body, []byte("cupboard:")) {
-		return "", fmt.Errorf("port %d is used by another program, not by cupboard serve", port)
+		detail := fmt.Errorf("port %d is used by another program, not by cupboard serve", port)
+		return "", &openError{err: detail, reason: detail.Error()}
 	}
 	data, _ := os.ReadFile(linkPath)
 	link := strings.TrimSpace(string(data))
@@ -72,7 +99,7 @@ func probe(linkPath string, port int) (string, error) {
 		return "", errStaleLink
 	}
 	if status, _, err = get(base+"/_ui/api/shelves", token); err != nil {
-		return "", err
+		return "", &openError{err: err, reason: fmt.Sprintf("Could not complete the UI check on port %d. Run cupboard open in a terminal for details.", port)}
 	}
 	if status != http.StatusOK {
 		return "", errStaleLink // an old link from an earlier cupboard serve
@@ -104,7 +131,7 @@ var startTimeout = 15 * time.Second
 func start(linkPath string, port int) (string, error) {
 	exited, err := startServe(port)
 	if err != nil {
-		return "", err
+		return "", &openError{err: err, reason: fmt.Sprintf("Could not start cupboard serve on port %d. Run cupboard open in a terminal for details.", port)}
 	}
 	deadline := time.Now().Add(startTimeout)
 	for {
@@ -121,11 +148,13 @@ func start(linkPath string, port int) (string, error) {
 			if link, err := probe(linkPath, port); err == nil {
 				return link, nil
 			}
-			return "", fmt.Errorf("cupboard serve stopped right after it started; run cupboard serve --port %d in a terminal to see why", port)
+			detail := fmt.Errorf("cupboard serve stopped right after it started; run cupboard serve --port %d in a terminal to see why", port)
+			return "", &openError{err: detail, reason: detail.Error()}
 		case <-time.After(100 * time.Millisecond):
 		}
 		if time.Now().After(deadline) {
-			return "", fmt.Errorf("cupboard serve did not answer on port %d within %v; run cupboard serve --port %d in a terminal to see why", port, startTimeout, port)
+			detail := fmt.Errorf("cupboard serve did not answer on port %d within %v; run cupboard serve --port %d in a terminal to see why", port, startTimeout, port)
+			return "", &openError{err: detail, reason: detail.Error()}
 		}
 	}
 }

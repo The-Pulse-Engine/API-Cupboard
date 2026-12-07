@@ -2,6 +2,7 @@ package launcher
 
 import (
 	"errors"
+	"fmt"
 	"net"
 	"net/http"
 	"os"
@@ -81,6 +82,9 @@ func TestOpenStaleLink(t *testing.T) {
 	os.WriteFile(linkPath, []byte(Link(port, "old")+"\n"), 0o600)
 	opened, starts := stub(t, func(int) (<-chan struct{}, error) { return nil, nil })
 	err := Open(linkPath, port)
+	if got := NotificationReason(err); got != fmt.Sprintf("A cupboard serve runs on port %d, but its UI link is missing or invalid. Stop that serve and try again.", port) {
+		t.Fatalf("desktop diagnostic = %q", got)
+	}
 	if err == nil || !strings.Contains(err.Error(), "holds no link") || *starts != 0 || len(*opened) != 0 {
 		t.Fatalf("err %v, starts %d, opened %q", err, *starts, *opened)
 	}
@@ -104,6 +108,10 @@ func TestOpenForeignServer(t *testing.T) {
 		os.WriteFile(linkPath, []byte(Link(port, "secret")+"\n"), 0o600)
 		opened, starts := stub(t, func(int) (<-chan struct{}, error) { return nil, nil })
 		err := Open(linkPath, port)
+		want := fmt.Sprintf("port %d is used by another program, not by cupboard serve", port)
+		if got := NotificationReason(err); got != want {
+			t.Fatalf("desktop diagnostic = %q, want %q", got, want)
+		}
 		if err == nil || !strings.Contains(err.Error(), "another program") || *starts != 0 || len(*opened) != 0 || sawToken.Load() {
 			t.Fatalf("status %d: err %v, starts %d, opened %q, token sent %v", status, err, *starts, *opened, sawToken.Load())
 		}
@@ -151,6 +159,10 @@ func TestOpenServeExits(t *testing.T) {
 		return exited, nil
 	})
 	err := Open(filepath.Join(t.TempDir(), "ui-link"), port)
+	want := fmt.Sprintf("cupboard serve stopped right after it started; run cupboard serve --port %d in a terminal to see why", port)
+	if got := NotificationReason(err); got != want {
+		t.Fatalf("desktop diagnostic = %q, want %q", got, want)
+	}
 	if err == nil || !strings.Contains(err.Error(), "stopped right after") || len(*opened) != 0 {
 		t.Fatalf("err %v, opened %q", err, *opened)
 	}
@@ -162,14 +174,17 @@ func TestOpenBrowseErrorNamesLinkFile(t *testing.T) {
 	l := listen(t)
 	link := cupboard(t, l, linkPath, "tok1")
 	oldBrowse := browse
-	browse = func(string) error { return errors.New("no browser available") }
+	browse = func(string) error { return errors.New("no browser available: private-demo-detail") }
 	t.Cleanup(func() { browse = oldBrowse })
 
 	err := Open(linkPath, l.Addr().(*net.TCPAddr).Port)
 	if err == nil {
 		t.Fatal("want an error")
 	}
-	for _, want := range []string{"could not open the browser", "no browser available", linkPath} {
+	if got := NotificationReason(err); got != "Could not open the browser. Run cupboard open in a terminal for the link-file location." {
+		t.Fatalf("desktop diagnostic = %q", got)
+	}
+	for _, want := range []string{"could not open the browser", "no browser available: private-demo-detail", linkPath} {
 		if !strings.Contains(err.Error(), want) {
 			t.Fatalf("err %q does not contain %q", err, want)
 		}

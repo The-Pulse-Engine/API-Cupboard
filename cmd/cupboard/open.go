@@ -11,25 +11,59 @@ import (
 )
 
 func cmdOpen(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	return runOpen(args, stderr, openUI, notifyOpenFailure)
+}
+
+func runOpen(args []string, stderr io.Writer, open func(int) error, notify func(string)) int {
 	fs := flag.NewFlagSet("open", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	port := fs.Int("port", 9090, "port on 127.0.0.1")
+	notifyOnFailure := fs.Bool("notify", false, "show a desktop notification if the UI fails to open")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	if fs.NArg() != 0 || *port < 1 || *port > 65535 {
-		fmt.Fprintln(stderr, "usage: cupboard open [--port N], with N from 1 to 65535")
+		fmt.Fprintln(stderr, "usage: cupboard open [--notify] [--port N], with N from 1 to 65535")
 		return 2
 	}
-	linkPath, err := store.UILinkPath()
-	if err != nil {
-		return fail(stderr, err)
-	}
-	if err := launcher.Open(linkPath, *port); err != nil {
-		return fail(stderr, err)
+	if err := open(*port); err != nil {
+		status := fail(stderr, err)
+		if *notifyOnFailure {
+			notify(openFailureReason(err))
+		}
+		return status
 	}
 	return 0
 }
+
+func openUI(port int) error {
+	linkPath, err := store.UILinkPath()
+	if err != nil {
+		return &openLinkPathError{err: err}
+	}
+	return launcher.Open(linkPath, port)
+}
+
+type openLinkPathError struct{ err error }
+
+func (e *openLinkPathError) Error() string { return e.err.Error() }
+
+func (e *openLinkPathError) Unwrap() error { return e.err }
+
+func openFailureReason(err error) string {
+	if reason := launcher.NotificationReason(err); reason != "" {
+		return reason
+	}
+	if _, ok := err.(*openLinkPathError); ok {
+		return "Could not locate the API Cupboard configuration. Run cupboard open in a terminal for details."
+	}
+	return openNotificationBody
+}
+
+const (
+	openNotificationTitle = "API Cupboard"
+	openNotificationBody  = "Could not open API Cupboard. Run 'cupboard open' in a terminal for details."
+)
 
 func cmdInstallShortcut(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) != 0 {
