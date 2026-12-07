@@ -54,7 +54,7 @@ foreach ($dir in %s) {
 	$path = Join-Path $dir 'API Cupboard.lnk'
 	$s = $shell.CreateShortcut($path)
 	$s.TargetPath = $env:CUPBOARD_EXE
-	$s.Arguments = 'open'
+	$s.Arguments = 'open --notify'
 	$s.IconLocation = $env:CUPBOARD_ICON
 	$s.WindowStyle = 7
 	$s.Description = 'Open the API Cupboard UI'
