@@ -17,7 +17,7 @@
 
 ---
 
-> **Status:** In development. `add`, `list`, `remove`, `run`, `serve`, the web UI and its request log work today. The desktop icon and release binaries are still to come. See [`docs/project-plan.md`](docs/project-plan.md).
+> **Status:** In development. `add`, `list`, `remove`, `run`, `serve`, `open`, the web UI with its request log, and the desktop shortcut work today. Release binaries are still to come. See [`docs/project-plan.md`](docs/project-plan.md).
 
 ## Why
 
@@ -130,6 +130,7 @@ When you change the upstream URL of a shelf, the UI asks you to confirm, because
 | Command | Description |
 | --- | --- |
 | `cupboard add <shelf>` | Add a key and its upstream settings |
+| `cupboard install-shortcut` | Make a desktop and Start menu shortcut (Windows) |
 | `cupboard list` | Show all shelves (never shows key values) |
 | `cupboard open` | Open the UI in the browser, and start `cupboard serve` first if it is not running |
 | `cupboard remove <shelf>` | Delete a shelf and its key |
@@ -151,15 +152,35 @@ To report a vulnerability, read [`SECURITY.md`](SECURITY.md).
 
 ## Platform notes
 
-- **Windows 11:** a shortcut with the icon on the desktop and in the Start menu is planned.
-- **Linux:** a Secret Service provider (`gnome-keyring` or `kwallet`) must be running. On Arch Linux, install and start `gnome-keyring` in your graphical session:
+### Windows 11
 
-  ```sh
-  sudo pacman -S --needed gnome-keyring
-  eval "$(gnome-keyring-daemon --start --components=secrets)"
-  ```
+Run this once to make an "API Cupboard" shortcut with the icon on the desktop and in the Start menu:
 
-  Then retry the `cupboard` command. A `.desktop` file for your app launcher is planned.
+```powershell
+cupboard install-shortcut
+```
+
+The shortcut runs `cupboard open`. If you move `cupboard.exe`, run the command again.
+
+### Linux
+
+A Secret Service provider (`gnome-keyring` or `kwallet`) must be running. On Arch Linux, install and start `gnome-keyring` in your graphical session:
+
+```sh
+sudo pacman -S --needed gnome-keyring
+eval "$(gnome-keyring-daemon --start --components=secrets)"
+```
+
+Then retry the `cupboard` command.
+
+To add API Cupboard to your app launcher (rofi, wofi or your desktop's menu), run this from the repo folder:
+
+```sh
+install -Dm644 assets/api-cupboard.desktop ~/.local/share/applications/api-cupboard.desktop
+install -Dm644 assets/logo.png ~/.local/share/icons/hicolor/512x512/apps/api-cupboard.png
+```
+
+The `.desktop` file runs `cupboard open`, so the folder with `cupboard` (usually `~/go/bin`) must be on the `PATH` of your desktop session, not only of your shell. If it is not, change `Exec=` in the copied file to the full path.
 
 ## Out of scope
 

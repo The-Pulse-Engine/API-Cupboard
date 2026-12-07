@@ -3,6 +3,7 @@
 package launcher
 
 import (
+	"errors"
 	"os/exec"
 	"syscall"
 )
@@ -13,4 +14,9 @@ var detached = &syscall.SysProcAttr{Setsid: true}
 
 func browserCommand(link string) *exec.Cmd {
 	return exec.Command("xdg-open", link)
+}
+
+// InstallShortcut is for Windows. Linux uses assets/api-cupboard.desktop.
+func InstallShortcut(iconPath string) (string, error) {
+	return "", errors.New("install-shortcut is for Windows; on Linux, copy assets/api-cupboard.desktop as the README shows")
 }

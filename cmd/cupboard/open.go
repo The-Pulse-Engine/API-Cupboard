@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"path/filepath"
 
 	"github.com/The-Pulse-Engine/API-Cupboard/internal/launcher"
 	"github.com/The-Pulse-Engine/API-Cupboard/internal/store"
@@ -27,5 +28,22 @@ func cmdOpen(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if err := launcher.Open(linkPath, *port); err != nil {
 		return fail(stderr, err)
 	}
+	return 0
+}
+
+func cmdInstallShortcut(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) != 0 {
+		fmt.Fprintln(stderr, "usage: cupboard install-shortcut")
+		return 2
+	}
+	path, err := store.ShelvesPath()
+	if err != nil {
+		return fail(stderr, err)
+	}
+	made, err := launcher.InstallShortcut(filepath.Join(filepath.Dir(path), "cupboard.ico"))
+	if err != nil {
+		return fail(stderr, err)
+	}
+	fmt.Fprint(stdout, made)
 	return 0
 }

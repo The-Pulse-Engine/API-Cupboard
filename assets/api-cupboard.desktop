@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=API Cupboard
+Comment=Open the API Cupboard UI
+Exec=cupboard open
+Icon=api-cupboard
+Terminal=false
+Categories=Development;Utility;

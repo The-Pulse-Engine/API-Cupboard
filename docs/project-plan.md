@@ -126,7 +126,7 @@ Four weeks, one milestone each week. Each week ends with a working, tagged build
 - [x] Session token, confirm step for upstream URL changes (checks 5, 6)
 - [x] Request log: last 200 requests, no secrets (check 8)
 - [x] Launcher: start-if-not-running, then open the browser
-- [ ] Windows shortcut with icon and Linux `.desktop` file
+- [x] Windows shortcut with icon and Linux `.desktop` file
 
 ### Week 4: Release (`v1.0.0`)
 
