@@ -271,3 +271,24 @@ func TestLogHasNoKey(t *testing.T) {
 		t.Fatalf("log = %s", body)
 	}
 }
+
+// The 401 has to tell the user how to get back in: cupboard open, not the link serve printed.
+// cupboard open is what probes this answer for the cupboard: prefix, so the prefix stays.
+func TestUnauthorizedMessagePointsAtCupboardOpen(t *testing.T) {
+	e := setup(t)
+	e.token = "wrong-token"
+	rec := e.send("GET", "/_ui/api/shelves", page, "")
+	wantStatus(t, "GET /_ui/api/shelves with a wrong token", rec, 401)
+	msg := rec.Body.String()
+	if !strings.HasPrefix(msg, "cupboard:") {
+		t.Errorf("the message must keep the cupboard: prefix, got %q", msg)
+	}
+	for _, want := range []string{"cupboard open", "desktop shortcut"} {
+		if !strings.Contains(msg, want) {
+			t.Errorf("the message should mention %q, got %q", want, msg)
+		}
+	}
+	if strings.Contains(msg, "localStorage") || strings.Contains(msg, "cookie") {
+		t.Errorf("the message must not suggest keeping the token, got %q", msg)
+	}
+}
