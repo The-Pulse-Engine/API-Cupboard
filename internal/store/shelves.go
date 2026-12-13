@@ -29,7 +29,6 @@ func ErrExistsName(name string) error {
 	return fmt.Errorf("shelf %q already exists, use --force to replace it", name)
 }
 
-
 type Shelf struct {
 	Name         string   `json:"name"`
 	Upstream     string   `json:"upstream"`

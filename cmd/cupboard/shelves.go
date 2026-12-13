@@ -98,9 +98,6 @@ func cmdAdd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if err != nil {
 		return fail(stderr, err)
 	}
-	if errors.Is(err, store.ErrExists) {
-		return fail(stderr, store.ErrExistsName(name))
-	}
 	fmt.Fprintf(stdout, "added shelf %s\n", name)
 	return 0
 }
@@ -145,8 +142,6 @@ func loadShelves() (string, []store.Shelf, error) {
 func findShelf(shelves []store.Shelf, name string) int {
 	return slices.IndexFunc(shelves, func(s store.Shelf) bool { return s.Name == name })
 }
-
-
 
 func fail(stderr io.Writer, err error) int {
 	fmt.Fprintf(stderr, "cupboard: %v\n", err)
@@ -225,9 +220,9 @@ func cmdRename(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return fail(stderr, fmt.Errorf("shelf %q: %w", newName, store.ErrBadName))
 	}
 	// Check that the new name doesn't already exist.
- 	if findShelf(shelves, newName) >= 0 {
- 		return fail(stderr, store.ErrExistsName(newName))
- 	}
+	if findShelf(shelves, newName) >= 0 {
+		return fail(stderr, store.ErrExistsName(newName))
+	}
 
 	// Perform the rename under the lock: another command may have changed shelves.json since the checks above.
 	err = store.RenameShelf(path, oldName, newName)
