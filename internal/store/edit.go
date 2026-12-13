@@ -135,10 +135,10 @@ func RemoveShelf(path, name string) error {
 // shelf and its key are still there.
 func RenameShelf(path, oldName, newName string) error {
 	if !ValidName(oldName) {
-		return ErrBadName
+		return fmt.Errorf("shelf %q: %w", oldName, ErrBadName)
 	}
 	if !ValidName(newName) {
-		return ErrBadName
+		return fmt.Errorf("shelf %q: %w", newName, ErrBadName)
 	}
 
 	unlock, err := LockShelves(path)
@@ -152,50 +152,51 @@ func RenameShelf(path, oldName, newName string) error {
 		return err
 	}
 
-	// Find old shelf
 	oldIdx := slices.IndexFunc(shelves, func(s Shelf) bool { return s.Name == oldName })
 	if oldIdx < 0 {
 		return fmt.Errorf("shelf %q: %w", oldName, ErrNoShelf)
 	}
-
-	// Check new name doesn't already exist
-	newIdx := slices.IndexFunc(shelves, func(s Shelf) bool { return s.Name == newName })
-	if newIdx >= 0 {
-		return ErrExists
+	if slices.IndexFunc(shelves, func(s Shelf) bool { return s.Name == newName }) >= 0 {
+		return fmt.Errorf("shelf %q: %w", newName, ErrExists)
 	}
 
-	// Read the old key before we make changes
-	oldKey, _ := readOldKey(oldName)
+	// Read the old key before we make changes: without it, a failed write below
+	// could not be undone, and a rename must never drop the key.
+	oldKey, oldErr := readOldKey(oldName)
+	hadKey := oldErr == nil
+	if !hadKey && !errors.Is(oldErr, keyring.ErrNotFound) {
+		return oldErr
+	}
 
-	// Step 1: Write the new key to the keychain first.
-	// If this fails, the old shelf and key are still there.
-	if err := SaveKey(newName, oldKey); err != nil {
-		if errors.Is(err, keyring.ErrNotFound) {
-			// Old key not in keychain, but shelf exists; still return the error.
-			// The old shelf and its (possibly missing) key are still as they were.
-			return fmt.Errorf("shelf %q: %w", oldName, err)
+	// Step 1: write the new key to the keychain first. If this fails, the old
+	// shelf and key are still there.
+	if hadKey {
+		if err := SaveKey(newName, oldKey); err != nil {
+			return err
+		}
+	} else if err := DeleteKey(newName); err != nil && !errors.Is(err, keyring.ErrNotFound) {
+		// No old key: clear a key left behind under the new name, so the renamed
+		// shelf does not pick it up.
+		return err
+	}
+
+	// Step 2: update the shelf name in shelves.json. On failure, undo step 1.
+	shelves[oldIdx].Name = newName
+	if err := saveShelves(path, shelves); err != nil {
+		if hadKey {
+			if undo := DeleteKey(newName); undo != nil {
+				return errors.Join(err, fmt.Errorf("could not undo the keychain change for shelf %q, so the keychain and shelves.json no longer match: %w", newName, undo))
+			}
 		}
 		return err
 	}
 
-	// Step 2: Update the shelf name in shelves.json.
-	shelves[oldIdx].Name = newName
-	if err := saveShelves(path, shelves); err != nil {
-		// Step 2 failed. Undo the key write so the old state is restored.
-		_ = DeleteKey(newName) // best-effort undo
-		return err
+	// Step 3: delete the old key. The rename itself is done, but a key left
+	// behind under the old name is a secret we must not hide.
+	if hadKey {
+		if err := DeleteKey(oldName); err != nil && !errors.Is(err, keyring.ErrNotFound) {
+			return fmt.Errorf("renamed shelf %q to %q, but could not delete the old key: %w", oldName, newName, err)
+		}
 	}
-
-	// Step 3: Delete the old key from the keychain.
-	// If this fails, the old shelf entry still exists (now under new name)
-	// and the old key is still in the keychain. This is a partial state but
-	// the old name is still findable in shelves.json.
-	if err := DeleteKey(oldName); err != nil && !errors.Is(err, keyring.ErrNotFound) {
-		// We could try to clean up, but per the spec the old shelf and key
-		// are still "there" in some form. Return the error but indicate success
-		// for the main operation.
-		_ = err
-	}
-
 	return nil
 }

@@ -196,6 +196,52 @@ func TestAddKeyInUpstream(t *testing.T) {
 	}
 }
 
+func TestRename(t *testing.T) {
+	setup(t)
+	runCLI(t, "k", "add", "a", "--stdin", "--upstream", "https://x.com")
+	stdout, stderr, code := runCLI(t, "", "rename", "a", "b")
+	if code != 0 {
+		t.Fatalf("code %d, stderr %q", code, stderr)
+	}
+	if !strings.Contains(stdout, "cupboard.toml") {
+		t.Errorf("no reminder about cupboard.toml: %q", stdout)
+	}
+	wantKey(t, "b", "k")
+	if got := shelves(t); len(got) != 1 || got[0].Name != "b" || got[0].Upstream != "https://x.com" {
+		t.Fatalf("shelves = %v", got)
+	}
+}
+
+func TestRenameRefuses(t *testing.T) {
+	cases := map[string]struct {
+		args []string
+		code int
+		want string
+	}{
+		"existing target": {[]string{"rename", "a", "b"}, 1, "already exists"},
+		"invalid name":    {[]string{"rename", "a", "Bad/Name"}, 1, "shelf name"},
+		"missing shelf":   {[]string{"rename", "nope", "c"}, 1, "does not exist"},
+		"wrong args":      {[]string{"rename", "a"}, 2, "usage: cupboard rename"},
+	}
+	for name, c := range cases {
+		setup(t)
+		runCLI(t, "k1", "add", "a", "--stdin", "--upstream", "https://x.com")
+		runCLI(t, "k2", "add", "b", "--stdin", "--upstream", "https://y.com")
+		_, stderr, code := runCLI(t, "", c.args...)
+		if code != c.code {
+			t.Errorf("%s: code %d, want %d", name, code, c.code)
+		}
+		if !strings.Contains(stderr, c.want) {
+			t.Errorf("%s: stderr %q misses %q", name, stderr, c.want)
+		}
+		wantKey(t, "a", "k1")
+		wantKey(t, "b", "k2")
+		if got := shelves(t); len(got) != 2 {
+			t.Errorf("%s: shelves = %v", name, got)
+		}
+	}
+}
+
 func TestRemoveKeepsShelfWhenKeychainFails(t *testing.T) {
 	setup(t)
 	runCLI(t, "k", "add", "a", "--stdin", "--upstream", "https://x.com")

@@ -228,12 +228,18 @@ func cmdRename(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return fail(stderr, errExists(newName))
 	}
 
-	// Perform the rename under the lock.
+	// Perform the rename under the lock: another command may have changed shelves.json since the checks above.
 	err = store.RenameShelf(path, oldName, newName)
+	if errors.Is(err, store.ErrNoShelf) {
+		return fail(stderr, fmt.Errorf("shelf %q does not exist, run cupboard list to see your shelves", oldName))
+	}
+	if errors.Is(err, store.ErrExists) {
+		return fail(stderr, errExists(newName))
+	}
 	if err != nil {
 		return fail(stderr, err)
 	}
 	fmt.Fprintf(stdout, "renamed shelf %s to %s\n", oldName, newName)
-	fmt.Fprintln(stdout, "Note: cupboard.toml files that reference the old shelf name are not changed. Update them manually or run `cupboard serve` to update via the UI.")
+	fmt.Fprintf(stdout, "Note: cupboard.toml files that use %s are not changed. Update them to use %s.\n", oldName, newName)
 	return 0
 }
