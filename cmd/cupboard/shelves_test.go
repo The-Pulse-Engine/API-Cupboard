@@ -225,24 +225,26 @@ func TestRenameRefuses(t *testing.T) {
 		"wrong args":      {[]string{"rename", "a"}, 2, "usage: cupboard rename", ""},
 	}
 	for name, c := range cases {
-		setup(t)
-		runCLI(t, "k1", "add", "a", "--stdin", "--upstream", "https://x.com")
-		runCLI(t, "k2", "add", "b", "--stdin", "--upstream", "https://y.com")
-		_, stderr, code := runCLI(t, "", c.args...)
-		if code != c.code {
-			t.Errorf("%s: code %d, want %d", name, code, c.code)
-		}
-		if !strings.Contains(stderr, c.want) {
-			t.Errorf("%s: stderr %q misses %q", name, stderr, c.want)
-		}
-		if c.not != "" && strings.Contains(stderr, c.not) {
-			t.Errorf("%s: stderr %q offers %q, which rename does not have", name, stderr, c.not)
-		}
-		wantKey(t, "a", "k1")
-		wantKey(t, "b", "k2")
-		if got := shelves(t); len(got) != 2 {
-			t.Errorf("%s: shelves = %v", name, got)
-		}
+		t.Run(name, func(t *testing.T) {
+			setup(t)
+			runCLI(t, "k1", "add", "a", "--stdin", "--upstream", "https://x.com")
+			runCLI(t, "k2", "add", "b", "--stdin", "--upstream", "https://y.com")
+			_, stderr, code := runCLI(t, "", c.args...)
+			if code != c.code {
+				t.Errorf("code %d, want %d", code, c.code)
+			}
+			if !strings.Contains(stderr, c.want) {
+				t.Errorf("stderr %q misses %q", stderr, c.want)
+			}
+			if c.not != "" && strings.Contains(stderr, c.not) {
+				t.Errorf("stderr %q offers %q, which rename does not have", stderr, c.not)
+			}
+			wantKey(t, "a", "k1")
+			wantKey(t, "b", "k2")
+			if got := shelves(t); len(got) != 2 {
+				t.Errorf("shelves = %v", got)
+			}
+		})
 	}
 }
 

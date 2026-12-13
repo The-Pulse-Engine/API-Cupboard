@@ -54,7 +54,7 @@ func cmdAdd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	// Check early so the user does not type a key for nothing. The check runs again under the lock.
 	if findShelf(shelves, name) >= 0 && !*force {
-		return fail(stderr, store.ErrExistsName(name))
+		return fail(stderr, errExists(name))
 	}
 
 	// Without a console (Git Bash, for example) the key would show on screen, so stop before it is typed.
@@ -93,7 +93,7 @@ func cmdAdd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	// PutShelf reads shelves.json again under the lock: another command may have changed it while the user typed.
 	err = store.PutShelf(path, shelf, key, *force)
 	if errors.Is(err, store.ErrExists) {
-		return fail(stderr, store.ErrExistsName(name))
+		return fail(stderr, errExists(name))
 	}
 	if err != nil {
 		return fail(stderr, err)
@@ -143,6 +143,14 @@ func findShelf(shelves []store.Shelf, name string) int {
 	return slices.IndexFunc(shelves, func(s store.Shelf) bool { return s.Name == name })
 }
 
+func errExists(name string) error {
+	return fmt.Errorf("shelf %q already exists, use --force to replace it", name)
+}
+
+func errNoShelf(name string) error {
+	return fmt.Errorf("shelf %q does not exist, run cupboard list to see your shelves", name)
+}
+
 func fail(stderr io.Writer, err error) int {
 	fmt.Fprintf(stderr, "cupboard: %v\n", err)
 	return 1
@@ -188,7 +196,7 @@ func cmdRemove(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	err = store.RemoveShelf(path, name)
 	if errors.Is(err, store.ErrNoShelf) {
-		return fail(stderr, fmt.Errorf("shelf %q does not exist, run cupboard list to see your shelves", name))
+		return fail(stderr, errNoShelf(name))
 	}
 	if err != nil {
 		return fail(stderr, err)
@@ -197,45 +205,24 @@ func cmdRemove(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	return 0
 }
 
-const renameUsage = "usage: cupboard rename <old> <new>"
-
-// errRenameExists is ErrExistsName without the --force hint: rename has no --force.
-func errRenameExists(name string) error {
-	return fmt.Errorf("shelf %q already exists, choose another name", name)
-}
-
 func cmdRename(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) != 2 {
-		fmt.Fprintln(stderr, renameUsage)
+		fmt.Fprintln(stderr, "usage: cupboard rename <old> <new>")
 		return 2
 	}
-	oldName := args[0]
-	newName := args[1]
-
-	path, shelves, err := loadShelves()
+	oldName, newName := args[0], args[1]
+	path, err := store.ShelvesPath()
 	if err != nil {
 		return fail(stderr, err)
 	}
-	// Check that the old shelf exists early (without lock, user feedback).
-	if findShelf(shelves, oldName) < 0 {
-		return fail(stderr, fmt.Errorf("shelf %q does not exist, run cupboard list to see your shelves", oldName))
-	}
-	// Check that the new name is valid.
-	if !store.ValidName(newName) {
-		return fail(stderr, fmt.Errorf("shelf %q: %w", newName, store.ErrBadName))
-	}
-	// Check that the new name doesn't already exist.
-	if findShelf(shelves, newName) >= 0 {
-		return fail(stderr, errRenameExists(newName))
-	}
-
-	// Perform the rename under the lock: another command may have changed shelves.json since the checks above.
+	// RenameShelf checks the names and both shelves under the lock.
 	err = store.RenameShelf(path, oldName, newName)
 	if errors.Is(err, store.ErrNoShelf) {
-		return fail(stderr, fmt.Errorf("shelf %q does not exist, run cupboard list to see your shelves", oldName))
+		return fail(stderr, errNoShelf(oldName))
 	}
 	if errors.Is(err, store.ErrExists) {
-		return fail(stderr, errRenameExists(newName))
+		// Not errExists: rename has no --force.
+		return fail(stderr, fmt.Errorf("shelf %q already exists, choose another name", newName))
 	}
 	if err != nil {
 		return fail(stderr, err)
