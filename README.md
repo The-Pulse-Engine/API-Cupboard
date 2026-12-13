@@ -17,7 +17,7 @@
 
 ---
 
-> **Status:** In development. `add`, `list`, `remove`, `run`, `serve`, `open`, the web UI with its request log, and the desktop shortcut work today. Release binaries are still to come. See [`docs/project-plan.md`](docs/project-plan.md).
+> **Status:** In development. `add`, `list`, `remove`, `rename`, `run`, `serve`, `open`, the web UI with its request log, and the desktop shortcut work today. Release binaries are still to come. See [`docs/project-plan.md`](docs/project-plan.md).
 
 ## Why
 
@@ -134,6 +134,7 @@ When you change the upstream URL of a shelf, the UI asks you to confirm, because
 | `cupboard list` | Show all shelves (never shows key values) |
 | `cupboard open` | Open the UI in the browser, and start `cupboard serve` first if it is not running |
 | `cupboard remove <shelf>` | Delete a shelf and its key |
+| `cupboard rename <old> <new>` | Rename a shelf and move its key |
 | `cupboard run -- <cmd>` | Run a command with keys as env vars |
 | `cupboard serve` | Start the proxy and the web UI |
 
