@@ -33,7 +33,7 @@ func Handler(path, token string, quit func(), log *reqlog.Log, next http.Handler
 	api := func(pattern string, h http.HandlerFunc) {
 		mux.HandleFunc(pattern, func(w http.ResponseWriter, r *http.Request) {
 			if subtle.ConstantTimeCompare([]byte(r.Header.Get("X-Cupboard-Token")), []byte(token)) != 1 {
-				http.Error(w, "cupboard: no or wrong session token, open the UI with the link that cupboard serve printed", http.StatusUnauthorized)
+				http.Error(w, "cupboard: no or wrong session token, run cupboard open (or use the desktop shortcut) to open the UI again", http.StatusUnauthorized)
 				return
 			}
 			h(w, r)

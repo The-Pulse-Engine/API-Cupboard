@@ -2,7 +2,7 @@
 Type=Application
 Name=API Cupboard
 Comment=Open the API Cupboard UI
-Exec=cupboard open
+Exec=cupboard open --notify
 Icon=api-cupboard
 Terminal=false
 Categories=Development;Utility;

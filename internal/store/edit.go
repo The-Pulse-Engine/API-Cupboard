@@ -129,3 +129,74 @@ func RemoveShelf(path, name string) error {
 	}
 	return saveShelves(path, slices.Delete(shelves, idx, idx+1))
 }
+
+// RenameShelf moves a shelf from oldName to newName. It writes the new key first,
+// then the settings, then deletes the old key. If anything fails halfway, the old
+// shelf and its key are still there.
+func RenameShelf(path, oldName, newName string) error {
+	if !ValidName(oldName) {
+		return fmt.Errorf("shelf %q: %w", oldName, ErrBadName)
+	}
+	if !ValidName(newName) {
+		return fmt.Errorf("shelf %q: %w", newName, ErrBadName)
+	}
+
+	unlock, err := LockShelves(path)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+
+	shelves, err := LoadShelves(path)
+	if err != nil {
+		return err
+	}
+
+	oldIdx := slices.IndexFunc(shelves, func(s Shelf) bool { return s.Name == oldName })
+	if oldIdx < 0 {
+		return fmt.Errorf("shelf %q: %w", oldName, ErrNoShelf)
+	}
+	if slices.IndexFunc(shelves, func(s Shelf) bool { return s.Name == newName }) >= 0 {
+		return fmt.Errorf("shelf %q: %w", newName, ErrExists)
+	}
+
+	// Read the old key before we make changes: without it, a failed write below
+	// could not be undone, and a rename must never drop the key.
+	oldKey, oldErr := readOldKey(oldName)
+	hadKey := oldErr == nil
+	if !hadKey && !errors.Is(oldErr, keyring.ErrNotFound) {
+		return oldErr
+	}
+
+	// Step 1: write the new key to the keychain first. If this fails, the old
+	// shelf and key are still there.
+	if hadKey {
+		if err := SaveKey(newName, oldKey); err != nil {
+			return err
+		}
+	} else if err := DeleteKey(newName); err != nil && !errors.Is(err, keyring.ErrNotFound) {
+		// No old key: clear a key left behind under the new name, so the renamed
+		// shelf does not pick it up.
+		return err
+	}
+
+	// Step 2: update the shelf name in shelves.json. On failure, undo step 1.
+	shelves[oldIdx].Name = newName
+	if err := saveShelves(path, shelves); err != nil {
+		if hadKey {
+			if undo := DeleteKey(newName); undo != nil {
+				return errors.Join(err, fmt.Errorf("could not undo the keychain change for shelf %q, so the keychain and shelves.json no longer match: %w", newName, undo))
+			}
+		}
+		return err
+	}
+
+	// Step 3: delete the old key. The rename itself is done, but a key left
+	// behind under the old name is a secret we must not hide.
+	if hadKey {
+		if err := DeleteKey(oldName); err != nil && !errors.Is(err, keyring.ErrNotFound) {
+			return fmt.Errorf("renamed shelf %q to %q, but could not delete the old key: %w", oldName, newName, err)
+		}
+	}
+	return nil
+}

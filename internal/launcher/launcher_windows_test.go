@@ -46,7 +46,7 @@ func TestInstallShortcut(t *testing.T) {
 		t.Fatalf("shortcut target %q, want %q", target, exe)
 	}
 	// IconLocation reads back with the icon index, ",0".
-	if want := "open|" + icon + ",0|7"; !strings.EqualFold(rest, want) {
+	if want := "open --notify|" + icon + ",0|7"; !strings.EqualFold(rest, want) {
 		t.Fatalf("shortcut %q, want %q", rest, want)
 	}
 }
