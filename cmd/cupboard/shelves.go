@@ -33,6 +33,9 @@ func cmdAdd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 	// flag stops at the first non-flag argument, so parse again after the shelf name.
 	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
 		return 2
 	}
 	if fs.NArg() == 0 {
@@ -41,6 +44,9 @@ func cmdAdd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	name := fs.Arg(0)
 	if err := fs.Parse(fs.Args()[1:]); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
 		return 2
 	}
 	if fs.NArg() != 0 {
@@ -157,6 +163,10 @@ func fail(stderr io.Writer, err error) int {
 }
 
 func cmdList(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
+		fmt.Fprintln(stderr, "usage: cupboard list")
+		return 0
+	}
 	if len(args) != 0 {
 		fmt.Fprintln(stderr, "usage: cupboard list")
 		return 2
@@ -185,6 +195,10 @@ func cmdList(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 }
 
 func cmdRemove(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
+		fmt.Fprintln(stderr, "usage: cupboard remove <shelf>")
+		return 0
+	}
 	if len(args) != 1 {
 		fmt.Fprintln(stderr, "usage: cupboard remove <shelf>")
 		return 2
@@ -206,6 +220,10 @@ func cmdRemove(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 }
 
 func cmdRename(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
+		fmt.Fprintln(stderr, "usage: cupboard rename <old> <new>")
+		return 0
+	}
 	if len(args) != 2 {
 		fmt.Fprintln(stderr, "usage: cupboard rename <old> <new>")
 		return 2

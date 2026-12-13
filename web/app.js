@@ -215,6 +215,15 @@ $("refresh-log").addEventListener("click", () => {
   loadLog();
   startLogRefresh(); // a click also restarts the timer after a failed load
 });
+$("clear-log").addEventListener("click", async () => {
+  try {
+    await call("POST", "/log/clear");
+  } catch (err) {
+    show(err.message);
+    return;
+  }
+  loadLog();
+});
 
 $("quit").addEventListener("click", async () => {
   if (!confirm("Stop API Cupboard? Apps that use the proxy will stop working until you start it again.")) return;

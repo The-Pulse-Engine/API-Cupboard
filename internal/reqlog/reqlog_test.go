@@ -81,6 +81,30 @@ func TestEntryFields(t *testing.T) {
 	}
 }
 
+func TestClear(t *testing.T) {
+	var l Log
+	h := l.Wrap(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
+	for i := range Size + 10 {
+		serve(h, "GET", fmt.Sprintf("/a/%d", i))
+	}
+	l.Clear()
+	if got := l.Entries(); len(got) != 0 {
+		t.Fatalf("after Clear: %v", got)
+	}
+	// New entries start from empty again, not from the old ring position.
+	serve(h, "GET", "/a/new")
+	serve(h, "GET", "/a/newer")
+	got := l.Entries()
+	if len(got) != 2 || got[0].Path != "/a/newer" || got[1].Path != "/a/new" {
+		t.Fatalf("after Clear and two requests: %+v", got)
+	}
+	l.Clear()
+	l.Clear() // clearing an empty log is fine
+	if got := l.Entries(); len(got) != 0 {
+		t.Fatalf("after second Clear: %v", got)
+	}
+}
+
 // Run with -race: the proxy serves many requests at once while the UI reads the log.
 func TestConcurrentUse(t *testing.T) {
 	var l Log

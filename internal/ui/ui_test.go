@@ -143,12 +143,67 @@ func TestWritesNeedTheCupboardOrigin(t *testing.T) {
 			{"PUT", "/_ui/api/shelves/a", edit},
 			{"DELETE", "/_ui/api/shelves/a", ""},
 			{"POST", "/_ui/api/quit", ""},
+			{"POST", "/_ui/api/log/clear", ""},
 		} {
 			wantStatus(t, r[0]+" "+r[1]+" from "+origin, e.send(r[0], r[1], origin, r[2]), 403)
 		}
 	}
 	if got := e.shelves(t); len(got) != 1 || got[0].Upstream != "https://x.com" || e.quits != 0 {
 		t.Fatalf("a refused write changed something: %v, quits %d", got, e.quits)
+	}
+}
+
+func TestClearLog(t *testing.T) {
+	e := setup(t)
+	seed := func() {
+		e.send("GET", "/openai/v1/chat", "", "")
+	}
+	hasEntry := func() bool {
+		rec := e.send("GET", "/_ui/api/log", "", "")
+		wantStatus(t, "log", rec, 200)
+		return strings.Contains(rec.Body.String(), "/openai/v1/chat")
+	}
+	seed()
+	if !hasEntry() {
+		t.Fatal("log has no seeded entry")
+	}
+
+	// No token, wrong token, wrong origin and wrong method must not clear it.
+	e.token = ""
+	wantStatus(t, "clear without token", e.send("POST", "/_ui/api/log/clear", page, ""), 401)
+	e.token = "wrong-token"
+	wantStatus(t, "clear with wrong token", e.send("POST", "/_ui/api/log/clear", page, ""), 401)
+	e.token = token
+	wantStatus(t, "clear from another origin", e.send("POST", "/_ui/api/log/clear", "https://evil.example", ""), 403)
+	wantStatus(t, "clear with GET", e.send("GET", "/_ui/api/log/clear", "", ""), 404)
+	wantStatus(t, "clear with DELETE", e.send("DELETE", "/_ui/api/log/clear", page, ""), 405)
+	if !hasEntry() {
+		t.Fatal("a refused clear emptied the log")
+	}
+
+	wantStatus(t, "clear log", e.send("POST", "/_ui/api/log/clear", page, ""), 204)
+	rec := e.send("GET", "/_ui/api/log", "", "")
+	wantStatus(t, "log after clear", rec, 200)
+	if body := strings.TrimSpace(rec.Body.String()); body != "[]" {
+		t.Fatalf("log after clear = %s, want []", body)
+	}
+
+	// The log fills again afterwards.
+	seed()
+	if !hasEntry() {
+		t.Fatal("log did not fill again after clear")
+	}
+
+	// The page offers the button and builds it without innerHTML.
+	rec = e.send("GET", "/", "", "")
+	wantStatus(t, "page", rec, 200)
+	if !strings.Contains(rec.Body.String(), `id="clear-log"`) || !strings.Contains(rec.Body.String(), ">Clear log</button>") {
+		t.Fatal("page has no Clear log button")
+	}
+	rec = e.send("GET", "/_ui/app.js", "", "")
+	wantStatus(t, "app.js", rec, 200)
+	if !strings.Contains(rec.Body.String(), "/log/clear") || strings.Contains(rec.Body.String(), ".innerHTML") {
+		t.Fatal("app.js does not clear the log with textContent only")
 	}
 }
 
@@ -198,6 +253,7 @@ func TestAPINeedsTheToken(t *testing.T) {
 			{"DELETE", "/_ui/api/shelves/a", ""},
 			{"POST", "/_ui/api/quit", ""},
 			{"GET", "/_ui/api/log", ""},
+			{"POST", "/_ui/api/log/clear", ""},
 			{"GET", "/_ui/api/nothing", ""},
 		} {
 			rec := e.send(r[0], r[1], page, r[2])

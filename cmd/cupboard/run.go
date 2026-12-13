@@ -15,6 +15,10 @@ import (
 )
 
 func cmdRun(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
+		fmt.Fprintln(stderr, "usage: cupboard run -- <command> [args...]")
+		return 0
+	}
 	if len(args) < 2 || args[0] != "--" {
 		fmt.Fprintln(stderr, "usage: cupboard run -- <command> [args...]")
 		return 2

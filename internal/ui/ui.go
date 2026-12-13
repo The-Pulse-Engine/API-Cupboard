@@ -56,6 +56,10 @@ func Handler(path, token string, quit func(), log *reqlog.Log, next http.Handler
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(log.Entries())
 	})
+	api("POST /_ui/api/log/clear", func(w http.ResponseWriter, r *http.Request) {
+		log.Clear()
+		w.WriteHeader(http.StatusNoContent)
+	})
 	api("POST /_ui/api/shelves", put(path, false))
 	api("PUT /_ui/api/shelves/{name}", put(path, true))
 	api("DELETE /_ui/api/shelves/{name}", func(w http.ResponseWriter, r *http.Request) {
