@@ -24,7 +24,7 @@ var (
 	validHeader = regexp.MustCompile("^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
 )
 
-// ErrExists returns an error for a shelf name that already exists.
+// ErrExistsName returns an error for a shelf name that already exists.
 func ErrExistsName(name string) error {
 	return fmt.Errorf("shelf %q already exists, use --force to replace it", name)
 }

@@ -217,11 +217,12 @@ func TestRenameRefuses(t *testing.T) {
 		args []string
 		code int
 		want string
+		not  string
 	}{
-		"existing target": {[]string{"rename", "a", "b"}, 1, "already exists"},
-		"invalid name":    {[]string{"rename", "a", "Bad/Name"}, 1, "shelf name"},
-		"missing shelf":   {[]string{"rename", "nope", "c"}, 1, "does not exist"},
-		"wrong args":      {[]string{"rename", "a"}, 2, "usage: cupboard rename"},
+		"existing target": {[]string{"rename", "a", "b"}, 1, "already exists", "--force"},
+		"invalid name":    {[]string{"rename", "a", "Bad/Name"}, 1, "shelf name", ""},
+		"missing shelf":   {[]string{"rename", "nope", "c"}, 1, "does not exist", ""},
+		"wrong args":      {[]string{"rename", "a"}, 2, "usage: cupboard rename", ""},
 	}
 	for name, c := range cases {
 		setup(t)
@@ -233,6 +234,9 @@ func TestRenameRefuses(t *testing.T) {
 		}
 		if !strings.Contains(stderr, c.want) {
 			t.Errorf("%s: stderr %q misses %q", name, stderr, c.want)
+		}
+		if c.not != "" && strings.Contains(stderr, c.not) {
+			t.Errorf("%s: stderr %q offers %q, which rename does not have", name, stderr, c.not)
 		}
 		wantKey(t, "a", "k1")
 		wantKey(t, "b", "k2")

@@ -199,6 +199,11 @@ func cmdRemove(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 
 const renameUsage = "usage: cupboard rename <old> <new>"
 
+// errRenameExists is ErrExistsName without the --force hint: rename has no --force.
+func errRenameExists(name string) error {
+	return fmt.Errorf("shelf %q already exists, choose another name", name)
+}
+
 func cmdRename(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	if len(args) != 2 {
 		fmt.Fprintln(stderr, renameUsage)
@@ -221,7 +226,7 @@ func cmdRename(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	// Check that the new name doesn't already exist.
 	if findShelf(shelves, newName) >= 0 {
-		return fail(stderr, store.ErrExistsName(newName))
+		return fail(stderr, errRenameExists(newName))
 	}
 
 	// Perform the rename under the lock: another command may have changed shelves.json since the checks above.
@@ -230,7 +235,7 @@ func cmdRename(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return fail(stderr, fmt.Errorf("shelf %q does not exist, run cupboard list to see your shelves", oldName))
 	}
 	if errors.Is(err, store.ErrExists) {
-		return fail(stderr, store.ErrExistsName(newName))
+		return fail(stderr, errRenameExists(newName))
 	}
 	if err != nil {
 		return fail(stderr, err)
