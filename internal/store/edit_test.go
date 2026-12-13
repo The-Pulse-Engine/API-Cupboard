@@ -100,6 +100,64 @@ func TestPutShelfEmptyKeyKeepsKey(t *testing.T) {
 	}
 }
 
+func TestRenameShelf(t *testing.T) {
+	path, _ := putTestShelf(t)
+	if err := RenameShelf(path, "b", "c"); err != nil {
+		t.Fatal(err)
+	}
+	wantKey(t, "c", "old")
+	if _, err := ReadKey("b"); !errors.Is(err, keyring.ErrNotFound) {
+		t.Fatalf("old key left in keychain: %v", err)
+	}
+	if got, _ := LoadShelves(path); len(got) != 1 || got[0].Name != "c" || got[0].Upstream != "https://x.com" {
+		t.Fatalf("shelves = %v", got)
+	}
+}
+
+func TestRenameShelfRefuses(t *testing.T) {
+	path, _ := putTestShelf(t)
+	if err := RenameShelf(path, "b", "a/b"); !errors.Is(err, ErrBadName) {
+		t.Fatalf("invalid name: err = %v", err)
+	}
+	if err := RenameShelf(path, "nope", "c"); !errors.Is(err, ErrNoShelf) {
+		t.Fatalf("missing shelf: err = %v", err)
+	}
+	if err := PutShelf(path, Shelf{Name: "c", Upstream: "https://y.com", Inject: "bearer"}, "other", false); err != nil {
+		t.Fatal(err)
+	}
+	if err := RenameShelf(path, "b", "c"); !errors.Is(err, ErrExists) {
+		t.Fatalf("existing target: err = %v", err)
+	}
+	wantKey(t, "b", "old")
+	wantKey(t, "c", "other")
+}
+
+func TestRenameShelfStopsWhenOldKeyUnreadable(t *testing.T) {
+	path, _ := putTestShelf(t)
+	failWith(t, &readOldKey, func(string) (string, error) { return "", errors.New("keychain locked") })
+	if err := RenameShelf(path, "b", "c"); err == nil || !strings.Contains(err.Error(), "keychain locked") {
+		t.Fatalf("err = %v", err)
+	}
+	if _, err := ReadKey("c"); !errors.Is(err, keyring.ErrNotFound) {
+		t.Fatalf("new key written: %v", err)
+	}
+	if got, _ := LoadShelves(path); len(got) != 1 || got[0].Name != "b" {
+		t.Fatalf("shelves = %v", got)
+	}
+}
+
+func TestRenameShelfWriteFailsKeepsOldState(t *testing.T) {
+	path, _ := putTestShelf(t)
+	failWith(t, &saveShelves, func(string, []Shelf) error { return errors.New("disk full") })
+	if err := RenameShelf(path, "b", "c"); err == nil {
+		t.Fatal("no error")
+	}
+	wantKey(t, "b", "old")
+	if _, err := ReadKey("c"); !errors.Is(err, keyring.ErrNotFound) {
+		t.Fatalf("new key left in keychain: %v", err)
+	}
+}
+
 func TestRemoveShelf(t *testing.T) {
 	path, _ := putTestShelf(t)
 	if err := RemoveShelf(path, "nope"); !errors.Is(err, ErrNoShelf) {
