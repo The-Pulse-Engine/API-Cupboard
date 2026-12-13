@@ -15,13 +15,14 @@ var version = "dev"
 const usage = `usage: cupboard <command> [arguments]
 
 commands:
-  add <shelf>       save a key and its shelf settings
-  install-shortcut  make a desktop and Start menu shortcut (Windows)
-  list              show all shelves
-  open              open the UI in the browser, start serve first if needed
-  remove <shelf>    delete a shelf and its key
-  run -- <command>  start a command with the keys as env vars
-  serve             start the local proxy
+  add <shelf>               save a key and its shelf settings
+  install-shortcut          make a desktop and Start menu shortcut (Windows)
+  list                      show all shelves
+  open                      open the UI in the browser, start serve first if needed
+  remove <shelf>            delete a shelf and its key
+  rename <old> <new>        rename a shelf
+  run -- <command>          start a command with the keys as env vars
+  serve                     start the local proxy
 
 flags:
   --version         print the version
@@ -54,6 +55,7 @@ func cli(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		"list":             cmdList,
 		"open":             cmdOpen,
 		"remove":           cmdRemove,
+		"rename":           cmdRename,
 		"run":              cmdRun,
 		"serve":            cmdServe,
 	}

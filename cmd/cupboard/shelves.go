@@ -200,3 +200,40 @@ func cmdRemove(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fmt.Fprintf(stdout, "removed shelf %s\n", name)
 	return 0
 }
+
+const renameUsage = "usage: cupboard rename <old> <new>"
+
+func cmdRename(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) != 2 {
+		fmt.Fprintln(stderr, renameUsage)
+		return 2
+	}
+	oldName := args[0]
+	newName := args[1]
+
+	path, shelves, err := loadShelves()
+	if err != nil {
+		return fail(stderr, err)
+	}
+	// Check that the old shelf exists early (without lock, user feedback).
+	if findShelf(shelves, oldName) < 0 {
+		return fail(stderr, fmt.Errorf("shelf %q does not exist, run cupboard list to see your shelves", oldName))
+	}
+	// Check that the new name is valid.
+	if !store.ValidName(newName) {
+		return fail(stderr, fmt.Errorf("shelf %q: %w", newName, store.ErrBadName))
+	}
+	// Check that the new name doesn't already exist.
+	if findShelf(shelves, newName) >= 0 {
+		return fail(stderr, errExists(newName))
+	}
+
+	// Perform the rename under the lock.
+	err = store.RenameShelf(path, oldName, newName)
+	if err != nil {
+		return fail(stderr, err)
+	}
+	fmt.Fprintf(stdout, "renamed shelf %s to %s\n", oldName, newName)
+	fmt.Fprintln(stdout, "Note: cupboard.toml files that reference the old shelf name are not changed. Update them manually or run `cupboard serve` to update via the UI.")
+	return 0
+}
