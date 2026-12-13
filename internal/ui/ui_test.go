@@ -175,7 +175,7 @@ func TestClearLog(t *testing.T) {
 	wantStatus(t, "clear with wrong token", e.send("POST", "/_ui/api/log/clear", page, ""), 401)
 	e.token = token
 	wantStatus(t, "clear from another origin", e.send("POST", "/_ui/api/log/clear", "https://evil.example", ""), 403)
-	wantStatus(t, "clear with GET", e.send("GET", "/_ui/api/log/clear", "", ""), 405)
+	wantStatus(t, "clear with GET", e.send("GET", "/_ui/api/log/clear", "", ""), 404)
 	wantStatus(t, "clear with DELETE", e.send("DELETE", "/_ui/api/log/clear", page, ""), 405)
 	if !hasEntry() {
 		t.Fatal("a refused clear emptied the log")
@@ -188,12 +188,7 @@ func TestClearLog(t *testing.T) {
 		t.Fatalf("log after clear = %s, want []", body)
 	}
 
-	// POST to the log itself clears it too, and the log fills again afterwards.
-	seed()
-	wantStatus(t, "clear log by POST /log", e.send("POST", "/_ui/api/log", page, ""), 204)
-	if hasEntry() {
-		t.Fatal("POST /_ui/api/log did not clear the log")
-	}
+	// The log fills again afterwards.
 	seed()
 	if !hasEntry() {
 		t.Fatal("log did not fill again after clear")
@@ -259,7 +254,6 @@ func TestAPINeedsTheToken(t *testing.T) {
 			{"POST", "/_ui/api/quit", ""},
 			{"GET", "/_ui/api/log", ""},
 			{"POST", "/_ui/api/log/clear", ""},
-			{"POST", "/_ui/api/log", ""},
 			{"GET", "/_ui/api/nothing", ""},
 		} {
 			rec := e.send(r[0], r[1], page, r[2])

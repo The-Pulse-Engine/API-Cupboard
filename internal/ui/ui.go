@@ -56,21 +56,10 @@ func Handler(path, token string, quit func(), log *reqlog.Log, next http.Handler
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(log.Entries())
 	})
-	clearLog := func(w http.ResponseWriter, r *http.Request) {
+	api("POST /_ui/api/log/clear", func(w http.ResponseWriter, r *http.Request) {
 		log.Clear()
 		w.WriteHeader(http.StatusNoContent)
-	}
-	api("POST /_ui/api/log", clearLog)
-	api("POST /_ui/api/log/clear", clearLog)
-	// Without these, the GET /_ui/ file server would answer other methods on
-	// this path with 404 instead of 405: clearing is POST only. GET covers HEAD.
-	methodNotAllowed := func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Allow", http.MethodPost)
-		http.Error(w, "cupboard: method not allowed", http.StatusMethodNotAllowed)
-	}
-	for _, method := range []string{http.MethodGet, http.MethodPut, http.MethodDelete, http.MethodPatch, http.MethodOptions} {
-		mux.HandleFunc(method+" /_ui/api/log/clear", methodNotAllowed)
-	}
+	})
 	api("POST /_ui/api/shelves", put(path, false))
 	api("PUT /_ui/api/shelves/{name}", put(path, true))
 	api("DELETE /_ui/api/shelves/{name}", func(w http.ResponseWriter, r *http.Request) {
