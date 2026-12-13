@@ -81,11 +81,28 @@ async function load() {
   }
 }
 
+// The log reloads every 5 seconds while the tab is visible. It stops on a failed load
+// or after Quit, and restarts when the tab becomes visible again or Refresh is clicked.
+const LOG_REFRESH_MS = 5000;
+let logTimer = null;
+
+function stopLogRefresh() {
+  clearInterval(logTimer);
+  logTimer = null;
+}
+
+function startLogRefresh() {
+  if (logTimer !== null || document.visibilityState !== "visible") return;
+  logTimer = setInterval(loadLog, LOG_REFRESH_MS);
+}
+
 async function loadLog() {
   let entries;
   try {
     entries = await (await call("GET", "/log")).json();
   } catch (err) {
+    // Show the error once and stop, instead of repeating it every 5 seconds.
+    stopLogRefresh();
     show(err.message);
     return;
   }
@@ -96,6 +113,15 @@ async function loadLog() {
     return li;
   }));
 }
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") {
+    loadLog(); // catch up on what happened while the tab was hidden
+    startLogRefresh();
+  } else {
+    stopLogRefresh();
+  }
+});
 
 function showInjectFields() {
   const inject = form.elements.inject.value;
@@ -183,12 +209,16 @@ form.addEventListener("submit", async (e) => {
 
 form.elements.inject.addEventListener("change", showInjectFields);
 $("cancel").addEventListener("click", reset);
-$("refresh-log").addEventListener("click", loadLog);
+$("refresh-log").addEventListener("click", () => {
+  loadLog();
+  startLogRefresh(); // a click also restarts the timer after a failed load
+});
 
 $("quit").addEventListener("click", async () => {
   if (!confirm("Stop API Cupboard? Apps that use the proxy will stop working until you start it again.")) return;
   try {
     await call("POST", "/quit");
+    stopLogRefresh(); // nothing left to load
     document.querySelector("main").replaceChildren(line("API Cupboard has stopped. You can close this tab."));
     $("quit").hidden = true;
   } catch (err) {
@@ -199,3 +229,4 @@ $("quit").addEventListener("click", async () => {
 showInjectFields();
 load();
 loadLog();
+startLogRefresh();
