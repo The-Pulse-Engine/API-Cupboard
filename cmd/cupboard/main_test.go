@@ -29,6 +29,8 @@ func TestUsage(t *testing.T) {
 		{"list", "--help"},
 		{"remove", "-h"},
 		{"remove", "--help"},
+		{"rename", "-h"},
+		{"rename", "--help"},
 		{"run", "-h"},
 		{"run", "--help"},
 		{"serve", "-h"},

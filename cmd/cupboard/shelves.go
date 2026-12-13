@@ -220,6 +220,10 @@ func cmdRemove(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 }
 
 func cmdRename(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
+	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
+		fmt.Fprintln(stderr, "usage: cupboard rename <old> <new>")
+		return 0
+	}
 	if len(args) != 2 {
 		fmt.Fprintln(stderr, "usage: cupboard rename <old> <new>")
 		return 2
