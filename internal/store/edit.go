@@ -161,12 +161,11 @@ func RenameShelf(path, oldName, newName string) error {
 	// Check new name doesn't already exist
 	newIdx := slices.IndexFunc(shelves, func(s Shelf) bool { return s.Name == newName })
 	if newIdx >= 0 {
-		return errExists(newName)
+		return ErrExists
 	}
 
 	// Read the old key before we make changes
-	oldKey, oldKeyErr := readOldKey(oldName)
-	hadOldKey := oldKeyErr == nil && !errors.Is(oldKeyErr, keyring.ErrNotFound)
+	oldKey, _ := readOldKey(oldName)
 
 	// Step 1: Write the new key to the keychain first.
 	// If this fails, the old shelf and key are still there.
