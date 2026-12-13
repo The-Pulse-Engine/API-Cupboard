@@ -184,6 +184,15 @@ form.addEventListener("submit", async (e) => {
 form.elements.inject.addEventListener("change", showInjectFields);
 $("cancel").addEventListener("click", reset);
 $("refresh-log").addEventListener("click", loadLog);
+$("clear-log").addEventListener("click", async () => {
+  try {
+    await call("POST", "/log/clear");
+  } catch (err) {
+    show(err.message);
+    return;
+  }
+  loadLog();
+});
 
 $("quit").addEventListener("click", async () => {
   if (!confirm("Stop API Cupboard? Apps that use the proxy will stop working until you start it again.")) return;

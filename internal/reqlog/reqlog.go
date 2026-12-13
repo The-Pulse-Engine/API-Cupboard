@@ -38,6 +38,14 @@ func (l *Log) add(e Entry) {
 	l.n++
 }
 
+// Clear empties the log.
+func (l *Log) Clear() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.entries = [Size]Entry{}
+	l.n = 0
+}
+
 // Entries returns the entries, newest first.
 func (l *Log) Entries() []Entry {
 	l.mu.Lock()
