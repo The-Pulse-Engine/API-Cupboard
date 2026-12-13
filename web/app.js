@@ -85,6 +85,7 @@ async function load() {
 // or after Quit, and restarts when the tab becomes visible again or Refresh is clicked.
 const LOG_REFRESH_MS = 5000;
 let logTimer = null;
+let stopped = false; // set by Quit: the server is gone and the log is no longer on the page
 
 function stopLogRefresh() {
   clearInterval(logTimer);
@@ -115,6 +116,7 @@ async function loadLog() {
 }
 
 document.addEventListener("visibilitychange", () => {
+  if (stopped) return;
   if (document.visibilityState === "visible") {
     loadLog(); // catch up on what happened while the tab was hidden
     startLogRefresh();
@@ -218,6 +220,7 @@ $("quit").addEventListener("click", async () => {
   if (!confirm("Stop API Cupboard? Apps that use the proxy will stop working until you start it again.")) return;
   try {
     await call("POST", "/quit");
+    stopped = true;
     stopLogRefresh(); // nothing left to load
     document.querySelector("main").replaceChildren(line("API Cupboard has stopped. You can close this tab."));
     $("quit").hidden = true;
