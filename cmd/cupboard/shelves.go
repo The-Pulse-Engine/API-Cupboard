@@ -54,7 +54,7 @@ func cmdAdd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	// Check early so the user does not type a key for nothing. The check runs again under the lock.
 	if findShelf(shelves, name) >= 0 && !*force {
-		return fail(stderr, errExists(name))
+		return fail(stderr, store.ErrExistsName(name))
 	}
 
 	// Without a console (Git Bash, for example) the key would show on screen, so stop before it is typed.
@@ -93,10 +93,13 @@ func cmdAdd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	// PutShelf reads shelves.json again under the lock: another command may have changed it while the user typed.
 	err = store.PutShelf(path, shelf, key, *force)
 	if errors.Is(err, store.ErrExists) {
-		return fail(stderr, errExists(name))
+		return fail(stderr, store.ErrExistsName(name))
 	}
 	if err != nil {
 		return fail(stderr, err)
+	}
+	if errors.Is(err, store.ErrExists) {
+		return fail(stderr, store.ErrExistsName(name))
 	}
 	fmt.Fprintf(stdout, "added shelf %s\n", name)
 	return 0
@@ -143,9 +146,7 @@ func findShelf(shelves []store.Shelf, name string) int {
 	return slices.IndexFunc(shelves, func(s store.Shelf) bool { return s.Name == name })
 }
 
-func errExists(name string) error {
-	return fmt.Errorf("shelf %q already exists, use --force to replace it", name)
-}
+
 
 func fail(stderr io.Writer, err error) int {
 	fmt.Fprintf(stderr, "cupboard: %v\n", err)
@@ -224,9 +225,9 @@ func cmdRename(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return fail(stderr, fmt.Errorf("shelf %q: %w", newName, store.ErrBadName))
 	}
 	// Check that the new name doesn't already exist.
-	if findShelf(shelves, newName) >= 0 {
-		return fail(stderr, errExists(newName))
-	}
+ 	if findShelf(shelves, newName) >= 0 {
+ 		return fail(stderr, store.ErrExistsName(newName))
+ 	}
 
 	// Perform the rename under the lock: another command may have changed shelves.json since the checks above.
 	err = store.RenameShelf(path, oldName, newName)
@@ -234,7 +235,7 @@ func cmdRename(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return fail(stderr, fmt.Errorf("shelf %q does not exist, run cupboard list to see your shelves", oldName))
 	}
 	if errors.Is(err, store.ErrExists) {
-		return fail(stderr, errExists(newName))
+		return fail(stderr, store.ErrExistsName(newName))
 	}
 	if err != nil {
 		return fail(stderr, err)
