@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"reflect"
 	"strings"
@@ -145,6 +146,93 @@ func TestList(t *testing.T) {
 	}
 	if strings.Contains(stdout, "sk-") {
 		t.Errorf("list shows a key:\n%s", stdout)
+	}
+}
+
+func TestListJSON(t *testing.T) {
+	setup(t)
+
+	// Empty cupboard prints [].
+	stdout, stderr, code := runCLI(t, "", "list", "--json")
+	if code != 0 || stderr != "" {
+		t.Fatalf("empty: code %d, stderr %q", code, stderr)
+	}
+	if strings.TrimSpace(stdout) != "[]" {
+		t.Fatalf("empty stdout = %q, want []", stdout)
+	}
+
+	// One shelf.
+	if _, stderr, code := runCLI(t, "sk-one", "add", "openai", "--stdin", "--upstream", "https://api.openai.com"); code != 0 {
+		t.Fatalf("add openai: code %d, stderr %q", code, stderr)
+	}
+	stdout, stderr, code = runCLI(t, "", "list", "--json")
+	if code != 0 || stderr != "" {
+		t.Fatalf("one shelf: code %d, stderr %q", code, stderr)
+	}
+	var got []store.Shelf
+	if err := json.Unmarshal([]byte(stdout), &got); err != nil {
+		t.Fatalf("unmarshal one shelf: %v\n%s", err, stdout)
+	}
+	wantOne := []store.Shelf{{Name: "openai", Upstream: "https://api.openai.com", Inject: "bearer"}}
+	if !reflect.DeepEqual(got, wantOne) {
+		t.Fatalf("one shelf = %+v, want %+v", got, wantOne)
+	}
+	if strings.Contains(stdout, "sk-one") {
+		t.Fatalf("output shows key: %s", stdout)
+	}
+
+	// Each inject type and allow_origins, without reading the keychain.
+	path, err := store.ShelvesPath()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantAll := []store.Shelf{
+		{Name: "openai", Upstream: "https://api.openai.com", Inject: "bearer", AllowOrigins: []string{"http://localhost:3000"}},
+		{Name: "stripe", Upstream: "https://api.stripe.com", Inject: "basic"},
+		{Name: "anthropic", Upstream: "https://api.anthropic.com", Inject: "header", Header: "x-api-key"},
+		{Name: "gemini", Upstream: "https://example.com/v1", Inject: "query", Query: "key"},
+	}
+	if err := store.SaveShelves(path, wantAll); err != nil {
+		t.Fatal(err)
+	}
+	keyring.MockInitWithError(errors.New("keychain locked"))
+
+	stdout, stderr, code = runCLI(t, "", "list", "--json")
+	if code != 0 || stderr != "" {
+		t.Fatalf("all types: code %d, stderr %q", code, stderr)
+	}
+	var raw []map[string]any
+	if err := json.Unmarshal([]byte(stdout), &raw); err != nil {
+		t.Fatalf("unmarshal raw: %v\n%s", err, stdout)
+	}
+	if len(raw) != len(wantAll) {
+		t.Fatalf("len = %d, want %d", len(raw), len(wantAll))
+	}
+	if gotHeader, _ := raw[2]["header"].(string); gotHeader != "x-api-key" {
+		t.Errorf("header = %v, want x-api-key", raw[2]["header"])
+	}
+	if gotQuery, _ := raw[3]["query"].(string); gotQuery != "key" {
+		t.Errorf("query = %v, want key", raw[3]["query"])
+	}
+	if _, ok := raw[0]["allow_origins"]; !ok {
+		t.Errorf("missing allow_origins in %v", raw[0])
+	}
+	got = nil
+	if err := json.Unmarshal([]byte(stdout), &got); err != nil {
+		t.Fatalf("unmarshal all: %v\n%s", err, stdout)
+	}
+	if !reflect.DeepEqual(got, wantAll) {
+		t.Fatalf("all types = %+v, want %+v", got, wantAll)
+	}
+	if strings.Contains(stdout, "sk-one") {
+		t.Fatalf("output shows key: %s", stdout)
+	}
+
+	if _, stderr, code := runCLI(t, "", "list", "extra"); code != 2 || !strings.Contains(stderr, "usage: cupboard list [--json]") {
+		t.Fatalf("extra arg: code %d, stderr %q", code, stderr)
+	}
+	if _, stderr, code := runCLI(t, "", "list", "--help"); code != 0 || !strings.Contains(stderr, "--json") {
+		t.Fatalf("help: code %d, stderr %q", code, stderr)
 	}
 }
 

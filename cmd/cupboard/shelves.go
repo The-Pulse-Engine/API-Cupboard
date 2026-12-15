@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -163,17 +164,35 @@ func fail(stderr io.Writer, err error) int {
 }
 
 func cmdList(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
-	if len(args) == 1 && (args[0] == "-h" || args[0] == "--help") {
-		fmt.Fprintln(stderr, "usage: cupboard list")
-		return 0
+	fs := flag.NewFlagSet("list", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	asJSON := fs.Bool("json", false, "print shelves as JSON")
+	fs.Usage = func() {
+		fmt.Fprintln(stderr, "usage: cupboard list [--json]")
+		fs.PrintDefaults()
 	}
-	if len(args) != 0 {
-		fmt.Fprintln(stderr, "usage: cupboard list")
+	if err := fs.Parse(args); err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		return 2
+	}
+	if fs.NArg() != 0 {
+		fs.Usage()
 		return 2
 	}
 	_, shelves, err := loadShelves()
 	if err != nil {
 		return fail(stderr, err)
+	}
+	if *asJSON {
+		if shelves == nil {
+			shelves = []store.Shelf{}
+		}
+		if err := json.NewEncoder(stdout).Encode(shelves); err != nil {
+			return fail(stderr, err)
+		}
+		return 0
 	}
 	if len(shelves) == 0 {
 		fmt.Fprintln(stdout, "No shelves yet. Run: cupboard add <shelf>")
