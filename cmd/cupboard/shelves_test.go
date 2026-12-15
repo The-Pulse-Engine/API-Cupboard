@@ -37,20 +37,40 @@ func wantKey(t *testing.T, shelf, want string) {
 }
 
 func TestAddNeedsConsole(t *testing.T) {
-	setup(t)
-	// Test stdin is a pipe, as in Git Bash, so add must not prompt for the key.
-	stdout, stderr, code := runCLI(t, "https://api.openai.com\nsk-secret\n", "add", "openai")
-	if code != 1 || !strings.Contains(stderr, "--stdin") || strings.Contains(stderr, "Key:") {
-		t.Fatalf("code %d, stderr %q", code, stderr)
+	cases := []struct {
+		name     string
+		msystem  string
+		wantHint bool
+	}{
+		{name: "other shell", msystem: "", wantHint: false},
+		{name: "git bash", msystem: "MINGW64", wantHint: true},
 	}
-	if strings.Contains(stdout+stderr, "sk-secret") {
-		t.Fatal("output shows the key")
-	}
-	if _, err := store.ReadKey("openai"); !errors.Is(err, keyring.ErrNotFound) {
-		t.Fatalf("key saved: %v", err)
-	}
-	if got := shelves(t); got != nil {
-		t.Fatalf("shelves = %v", got)
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			setup(t)
+			t.Setenv("MSYSTEM", c.msystem)
+			// Test stdin is a pipe, as in Git Bash, so add must not prompt for the key.
+			stdout, stderr, code := runCLI(t, "https://api.openai.com\nsk-secret\n", "add", "openai")
+			if code != 1 || !strings.Contains(stderr, "--stdin") || strings.Contains(stderr, "Key:") {
+				t.Fatalf("code %d, stderr %q", code, stderr)
+			}
+			hasWinpty := strings.Contains(stderr, "winpty cupboard add openai")
+			if hasWinpty != c.wantHint {
+				t.Fatalf("winpty hint = %v, want %v; stderr %q", hasWinpty, c.wantHint, stderr)
+			}
+			if !c.wantHint && strings.Contains(stderr, "winpty") {
+				t.Fatalf("unexpected winpty hint in stderr %q", stderr)
+			}
+			if strings.Contains(stdout+stderr, "sk-secret") {
+				t.Fatal("output shows the key")
+			}
+			if _, err := store.ReadKey("openai"); !errors.Is(err, keyring.ErrNotFound) {
+				t.Fatalf("key saved: %v", err)
+			}
+			if got := shelves(t); got != nil {
+				t.Fatalf("shelves = %v", got)
+			}
+		})
 	}
 }
 

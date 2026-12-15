@@ -67,7 +67,7 @@ func cmdAdd(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	// With --stdin on a console, the typed key would show too.
 	fd, isConsole := consoleFd(stdin)
 	if !*fromStdin && !isConsole {
-		return fail(stderr, errors.New("cannot hide the key because stdin is not a console: use PowerShell or Windows Terminal, or pipe the key in with --stdin and --upstream"))
+		return fail(stderr, errNoConsole(name))
 	}
 	if *fromStdin && isConsole {
 		return fail(stderr, errors.New("--stdin reads piped input: pipe the key in, or leave out --stdin to type it at a hidden prompt"))
@@ -155,6 +155,14 @@ func errExists(name string) error {
 
 func errNoShelf(name string) error {
 	return fmt.Errorf("shelf %q does not exist, run cupboard list to see your shelves", name)
+}
+
+func errNoConsole(name string) error {
+	msg := "cannot hide the key because stdin is not a console: use PowerShell or Windows Terminal, or pipe the key in with --stdin and --upstream"
+	if os.Getenv("MSYSTEM") != "" {
+		return fmt.Errorf("%s; in Git Bash, run: winpty cupboard add %s", msg, name)
+	}
+	return errors.New(msg)
 }
 
 func fail(stderr io.Writer, err error) int {
