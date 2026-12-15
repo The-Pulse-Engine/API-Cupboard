@@ -52,8 +52,10 @@ func TestDoctorUsage(t *testing.T) {
 
 func TestDoctorAllOK(t *testing.T) {
 	setup(t)
-	runCLI(t, "sk-openai-secret-alpha", "add", "openai", "--stdin", "--upstream", "https://api.openai.com")
-	runCLI(t, "sk-anthropic-secret-beta", "add", "anthropic", "--stdin", "--upstream", "https://api.anthropic.com",
+	key1 := "sk-openai-secret-alpha"
+	key2 := "sk-anthropic-secret-beta"
+	runCLI(t, key1, "add", "openai", "--stdin", "--upstream", "https://api.openai.com")
+	runCLI(t, key2, "add", "anthropic", "--stdin", "--upstream", "https://api.anthropic.com",
 		"--inject", "header", "--header", "x-api-key")
 	port := freePort(t)
 
@@ -69,10 +71,17 @@ func TestDoctorAllOK(t *testing.T) {
 		if !strings.HasPrefix(line, "OK ") {
 			t.Errorf("expected OK line, got %q", line)
 		}
+		if strings.Contains(line, "keys:") {
+			for _, length := range []string{fmt.Sprint(len(key1)), fmt.Sprint(len(key2))} {
+				if strings.Contains(line, length) {
+					t.Fatalf("keys line leaks key length %q: %q", length, line)
+				}
+			}
+		}
 	}
-	for _, secret := range []string{"sk-openai", "alpha", "21", "sk-anthropic", "beta", "24"} {
+	for _, secret := range []string{key1, "sk-openai", "alpha", key2, "sk-anthropic", "beta"} {
 		if strings.Contains(stdout+stderr, secret) {
-			t.Fatalf("output leaks secret or length %q:\n%s", secret, stdout)
+			t.Fatalf("output leaks secret %q:\n%s", secret, stdout)
 		}
 	}
 }
