@@ -163,6 +163,12 @@ cupboard install-shortcut
 
 The shortcut runs `cupboard open --notify` to show a dialog if the UI cannot open. Run `cupboard install-shortcut` again to update an existing shortcut or after moving `cupboard.exe`. The dialog gives the launch failure reason; run `cupboard open` in a terminal for system details or file paths.
 
+In Git Bash (mintty), standard input is a pipe rather than a console, so `cupboard add <shelf>` cannot hide the key prompt. Run it with `winpty`, use PowerShell or Windows Terminal, or pipe the key with `--stdin` and `--upstream`:
+
+```sh
+winpty cupboard add openai
+```
+
 ### Linux
 
 A Secret Service provider (`gnome-keyring` or `kwallet`) must be running. On Arch Linux, install and start `gnome-keyring` in your graphical session:
