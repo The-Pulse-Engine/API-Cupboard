@@ -130,7 +130,7 @@ Four weeks, one milestone each week. Each week ends with a working, tagged build
 
 ### Week 4: Release (`v1.0.0`)
 
-- [ ] `examples/` Node and Python apps
+- [x] `examples/` Node and Python apps
 - [ ] README, demo GIF, `docs/threat-model.md`
 - [ ] GoReleaser binaries on GitHub Releases
 - [ ] Test on a clean Windows 11 install and on Arch Linux
