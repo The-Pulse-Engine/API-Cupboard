@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -92,6 +93,17 @@ func TestAddStdinAndFlags(t *testing.T) {
 		t.Fatalf("basic: code %d, stderr %q", code, stderr)
 	}
 	wantKey(t, "stripe", "sk_test_1:")
+	// Security requirement 1: keys live in the keychain, never in shelves.json.
+	path, _, _ := loadShelves()
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, key := range []string{"sk-g", "sk_test_1"} {
+		if strings.Contains(string(data), key) {
+			t.Fatalf("shelves.json holds the key %q:\n%s", key, data)
+		}
+	}
 }
 
 func TestAddRefuses(t *testing.T) {

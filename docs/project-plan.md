@@ -183,7 +183,7 @@ When all items are ticked, tag `v1.0.0` and mark the repo as complete.
 - [ ] CI is green on Windows and Linux
 - [ ] Release binaries are on GitHub Releases
 - [ ] README has: one-line pitch, demo GIF, install, quick start, both modes, threat model link
-- [ ] `docs/threat-model.md` lists what the tool protects against and what it does not
+- [x] `docs/threat-model.md` lists what the tool protects against and what it does not
 - [ ] `examples/` has one working Node app and one Python app
 - [ ] No open issue marked `bug`
 

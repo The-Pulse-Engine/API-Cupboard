@@ -10,7 +10,7 @@ API Cupboard protects your keys from accidental commits in git repositories, fro
 
 | # | Protection | What it stops | Where it is tested |
 | --- | --- | --- | --- |
-| 1 | Keys stay in the OS keychain (Windows Credential Manager or Linux Secret Service), not in `shelves.json` or URLs with userinfo | Casual file reads, syncing plaintext `.env` files, and committing keys to git | `TestKeys`, `TestRejectedShelves` in `internal/store/store_test.go`; `TestAddKeyInUpstream` in `cmd/cupboard/shelves_test.go` |
+| 1 | Keys stay in the OS keychain (Windows Credential Manager or Linux Secret Service), not in `shelves.json` or URLs with userinfo | Casual file reads, syncing plaintext `.env` files, and committing keys to git | `TestKeys`, `TestRejectedShelves` in `internal/store/store_test.go`; `TestAddStdinAndFlags`, `TestAddKeyInUpstream` in `cmd/cupboard/shelves_test.go` |
 | 2 | The proxy and UI bind only to `127.0.0.1` | Other devices on the same Wi-Fi or local network reaching the proxy or UI | `TestListenOnlyOnLoopback` in `internal/proxy/server_test.go` |
 | 3 | Requests whose `Host` header is not `127.0.0.1:<port>` or `localhost:<port>` are rejected (`421`) | DNS rebinding attacks where a website maps a domain name to `127.0.0.1` | `TestHostCheck`, `TestHostCheckPort80` in `internal/proxy/server_test.go` |
 | 4 | Proxy requests with a browser `Origin` header (or `Sec-Fetch-Site: cross-site`) are rejected (`403`) unless the shelf explicitly lists that origin in `allow_origins` | Websites open in your browser quietly calling `127.0.0.1:9090` to spend your API quota | `TestOriginCheck`, `TestPreflight` in `internal/proxy/proxy_test.go` |
