@@ -1,0 +1,8 @@
+{
+  "name": "api-cupboard-node-example",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "openai": "^7.0.0"
+  }
+}
