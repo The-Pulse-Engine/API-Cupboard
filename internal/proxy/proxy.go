@@ -73,7 +73,7 @@ func Handler(load func() ([]store.Shelf, error), readKey func(shelf string) (str
 
 		key, err := readKey(name)
 		if errors.Is(err, keyring.ErrNotFound) {
-			http.Error(w, fmt.Sprintf("cupboard: shelf %q has no key in the keychain, run: %s", name, addCommand(shelf)), http.StatusBadGateway)
+			http.Error(w, fmt.Sprintf("cupboard: shelf %q has no key in the keychain, run: %s", name, AddCommand(shelf)), http.StatusBadGateway)
 			return
 		}
 		if err != nil {
@@ -149,11 +149,11 @@ func setQuery(raw, name, value string) string {
 	return strings.Join(append(kept, url.QueryEscape(name)+"="+url.QueryEscape(value)), "&")
 }
 
-// addCommand is the cupboard add command that stores a new key and keeps the shelf as it is.
+// AddCommand returns the cupboard add command that stores a new key and keeps the shelf as it is.
 // Without the flags, add --force would reset the inject mode to bearer.
-// It leaves out the upstream URL: proxy errors never show it, because a hand-edited
+// It leaves out the upstream URL: errors never show it, because a hand-edited
 // shelves.json can hold a secret there (security requirement 8).
-func addCommand(s store.Shelf) string {
+func AddCommand(s store.Shelf) string {
 	cmd := fmt.Sprintf("cupboard add %s --force --upstream URL --inject %s", s.Name, s.Inject)
 	switch s.Inject {
 	case "header":
