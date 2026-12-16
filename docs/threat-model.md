@@ -30,7 +30,9 @@ API Cupboard can give keys to your projects in two ways, with a different exposu
 
 ## Known limit
 
-Any program that runs under your own OS user account can call the local proxy at `127.0.0.1:9090` or invoke `cupboard run` on its own. API Cupboard protects your keys from your repositories, logs, browser pages, and the local network — it does not protect keys from malware or untrusted programs already running as your user on the machine.
+Any program that runs under your own OS user account can call the local proxy at `127.0.0.1:9090` or invoke `cupboard run` on its own. API Cupboard protects your keys from your repositories, logs, browser pages, and the local network. It does not protect keys from malware or untrusted programs already running as your user on the machine.
+
+The same limit covers the UI token. `cupboard serve` writes the UI link, with its token, to the `ui-link` file next to `shelves.json`, inside your own user folder. `cupboard open` passes that link to the browser on the command line (`rundll32` on Windows, `xdg-open` on Linux), so a program that runs as your user can read the token from the process list while the browser starts.
 
 ## Out of scope
 
