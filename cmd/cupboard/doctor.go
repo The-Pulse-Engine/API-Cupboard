@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/The-Pulse-Engine/API-Cupboard/internal/proxy"
 	"github.com/The-Pulse-Engine/API-Cupboard/internal/store"
 	"github.com/zalando/go-keyring"
 )
@@ -144,7 +145,8 @@ func checkShelfKeys(keychainOK bool, shelves []store.Shelf, state shelvesFileSta
 	if state == shelvesMissing || len(shelves) == 0 {
 		return doctorCheck{name: "keys", ok: true, detail: "no shelves to check"}
 	}
-	var missing, badNames []string
+	var missing []store.Shelf
+	var badNames []string
 	for _, s := range shelves {
 		if !store.ValidName(s.Name) {
 			badNames = append(badNames, s.Name)
@@ -152,7 +154,7 @@ func checkShelfKeys(keychainOK bool, shelves []store.Shelf, state shelvesFileSta
 		}
 		_, err := store.ReadKey(s.Name)
 		if errors.Is(err, keyring.ErrNotFound) {
-			missing = append(missing, s.Name)
+			missing = append(missing, s)
 			continue
 		}
 		if err != nil {
@@ -160,10 +162,14 @@ func checkShelfKeys(keychainOK bool, shelves []store.Shelf, state shelvesFileSta
 		}
 	}
 	if len(missing) > 0 {
+		names := make([]string, len(missing))
+		for i, s := range missing {
+			names[i] = s.Name
+		}
 		return doctorCheck{
 			name:   "keys",
 			ok:     false,
-			detail: fmt.Sprintf("missing key for %s; run: cupboard add %s --force", strings.Join(missing, ", "), missing[0]),
+			detail: fmt.Sprintf("missing key for %s; run: %s", strings.Join(names, ", "), proxy.AddCommand(missing[0])),
 		}
 	}
 	if len(badNames) > 0 {

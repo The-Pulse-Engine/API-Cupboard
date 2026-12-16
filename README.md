@@ -130,6 +130,7 @@ When you change the upstream URL of a shelf, the UI asks you to confirm, because
 | Command | Description |
 | --- | --- |
 | `cupboard add <shelf>` | Add a key and its upstream settings |
+| `cupboard doctor` | Check the keychain, shelves file, keys and port |
 | `cupboard install-shortcut` | Make a desktop and Start menu shortcut (Windows) |
 | `cupboard list` | Show all shelves (never shows key values) |
 | `cupboard open` | Open the UI in the browser, and start `cupboard serve` first if it is not running |

@@ -164,7 +164,8 @@ func TestDoctorFailures(t *testing.T) {
 	t.Run("missing key in keychain", func(t *testing.T) {
 		setup(t)
 		runCLI(t, "sk-openai-hidden", "add", "openai", "--stdin", "--upstream", "https://api.openai.com")
-		runCLI(t, "sk-anthropic-hidden", "add", "anthropic", "--stdin", "--upstream", "https://api.anthropic.com")
+		runCLI(t, "sk-anthropic-hidden", "add", "anthropic", "--stdin", "--upstream", "https://api.anthropic.com",
+			"--inject", "header", "--header", "x-api-key")
 		if err := store.DeleteKey("anthropic"); err != nil {
 			t.Fatal(err)
 		}
@@ -174,8 +175,17 @@ func TestDoctorFailures(t *testing.T) {
 		if code != 1 {
 			t.Fatalf("code %d, want 1\n%s", code, stdout)
 		}
-		if !strings.Contains(stdout, "FAIL keys:") || !strings.Contains(stdout, "anthropic") || !strings.Contains(stdout, "cupboard add anthropic") {
-			t.Fatalf("missing key fix:\n%s", stdout)
+		var keysLine string
+		for _, line := range strings.Split(stdout, "\n") {
+			if strings.HasPrefix(line, "FAIL keys:") {
+				keysLine = line
+				break
+			}
+		}
+		for _, want := range []string{"anthropic", "cupboard add anthropic", "--inject header --header x-api-key"} {
+			if !strings.Contains(keysLine, want) {
+				t.Fatalf("FAIL keys line %q misses %q\n%s", keysLine, want, stdout)
+			}
 		}
 		if strings.Contains(stdout, "sk-openai-hidden") || strings.Contains(stdout, "sk-anthropic-hidden") {
 			t.Fatalf("output leaks key:\n%s", stdout)
