@@ -150,7 +150,7 @@ When you change the upstream URL of a shelf, the UI asks you to confirm, because
 
 **Known limit:** any program that runs as your user account can call the proxy or `cupboard run`. API Cupboard protects your keys from your repos, logs and network. It does not protect them from malware on your machine.
 
-To report a vulnerability, read [`SECURITY.md`](SECURITY.md).
+Read [`docs/threat-model.md`](docs/threat-model.md) for the full threat model. To report a vulnerability, read [`SECURITY.md`](SECURITY.md).
 
 ## Platform notes
 
