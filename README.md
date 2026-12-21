@@ -12,12 +12,14 @@
 <p align="center">
   <img alt="License: MIT" src="https://img.shields.io/badge/license-MIT-blue.svg">
   <img alt="Platforms" src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-lightgrey.svg">
-  <img alt="Status" src="https://img.shields.io/badge/status-in%20development-orange.svg">
+  <img alt="Status: stable" src="https://img.shields.io/badge/status-stable-brightgreen.svg">
+</p>
+
+<p align="center">
+  <img src="assets/demo.gif" alt="API Cupboard demo showing cupboard add, cupboard run, and the web UI">
 </p>
 
 ---
-
-> **Status:** In development. `add`, `list`, `remove`, `rename`, `run`, `serve`, `open`, the web UI with its request log, and the desktop shortcut work today. Release binaries are still to come. See [`docs/project-plan.md`](docs/project-plan.md).
 
 ## Why
 
@@ -54,13 +56,43 @@ flowchart LR
 
 ## Install
 
-There are no release binaries yet. To build from source, install [Go](https://go.dev/dl/) 1.27 or later and run:
+Download the latest archive for your platform from [GitHub Releases](https://github.com/The-Pulse-Engine/API-Cupboard/releases) and verify its SHA-256 hash against `checksums.txt`.
+
+### Windows (amd64)
+
+Download `cupboard_<version>_windows_amd64.zip`, verify the checksum, and extract `cupboard.exe` into a folder on your `PATH`:
+
+```powershell
+Get-FileHash .\cupboard_<version>_windows_amd64.zip -Algorithm SHA256
+Expand-Archive .\cupboard_<version>_windows_amd64.zip -DestinationPath "$env:LOCALAPPDATA\Programs\cupboard"
+```
+
+Add `"$env:LOCALAPPDATA\Programs\cupboard"` to your user `Path` if it is not already there, then check:
+
+```powershell
+cupboard --version
+```
+
+### Linux (amd64 / arm64)
+
+Read [Platform notes](#platform-notes) for Secret Service requirements first. Download `cupboard_<version>_linux_amd64.tar.gz` (or `linux_arm64.tar.gz`), verify the checksum, and install the binary into a folder on your `PATH` (for example `~/.local/bin`):
+
+```sh
+sha256sum -c checksums.txt --ignore-missing
+tar -xzf cupboard_<version>_linux_amd64.tar.gz
+install -Dm755 cupboard ~/.local/bin/cupboard
+cupboard --version
+```
+
+### Build from source
+
+With [Go](https://go.dev/dl/) 1.27 or later installed:
 
 ```sh
 go install github.com/The-Pulse-Engine/API-Cupboard/cmd/cupboard@latest
 ```
 
-The `cupboard` binary goes into the `bin` folder of `go env GOPATH`. On Linux, read [Platform notes](#platform-notes) first.
+The `cupboard` binary goes into the `bin` folder of `go env GOPATH`.
 
 ## Quick start
 
@@ -119,6 +151,8 @@ print()
 
 The proxy refuses calls from web pages (requests with an `Origin` header) with 403. If a page of your own must call a shelf, add its origin to the shelf's `allow_origins` list in `shelves.json`, for example `"allow_origins": ["http://localhost:3000"]`.
 
+See [`examples/`](examples/) for complete Node.js and Python examples using both modes.
+
 ### 3. Open the UI
 
 Start `cupboard serve` and open the link that it prints, for example `http://127.0.0.1:9090/?token=...`. The token changes each time `cupboard serve` starts. If the output goes to a file and not to a console, `cupboard serve` prints the path of the `ui-link` file instead, which holds the same link. `cupboard open` does both steps: it starts `cupboard serve` in the background if no cupboard runs on the port, then opens the link in your browser.
@@ -127,17 +161,19 @@ When you change the upstream URL of a shelf, the UI asks you to confirm, because
 
 ## Commands
 
-| Command | Description |
-| --- | --- |
-| `cupboard add <shelf>` | Add a key and its upstream settings |
-| `cupboard doctor` | Check the keychain, shelves file, keys and port |
-| `cupboard install-shortcut` | Make a desktop and Start menu shortcut (Windows) |
-| `cupboard list` | Show all shelves (never shows key values) |
-| `cupboard open` | Open the UI in the browser, and start `cupboard serve` first if it is not running |
-| `cupboard remove <shelf>` | Delete a shelf and its key |
-| `cupboard rename <old> <new>` | Rename a shelf and move its key |
-| `cupboard run -- <cmd>` | Run a command with keys as env vars |
-| `cupboard serve` | Start the proxy and the web UI |
+Global flags: `--version` prints the version, and `-h` / `--help` prints usage on `cupboard` and every command.
+
+| Command | Flags | Description |
+| --- | --- | --- |
+| `cupboard add <shelf>` | `--upstream URL`, `--inject bearer\|basic\|header\|query` (default `bearer`), `--header NAME`, `--query NAME`, `--stdin`, `--force` | Save a key and its shelf settings |
+| `cupboard doctor` | `--port N` (default `9090`) | Check the keychain, shelves file, keys and port |
+| `cupboard install-shortcut` | — | Make a desktop and Start menu shortcut (Windows) |
+| `cupboard list` | — | Show all shelves (never shows key values) |
+| `cupboard open` | `--notify`, `--port N` (default `9090`) | Open the UI in the browser, start `serve` first if needed |
+| `cupboard remove <shelf>` | — | Delete a shelf and its key |
+| `cupboard rename <old> <new>` | — | Rename a shelf and move its key |
+| `cupboard run -- <command> [args...]` | — | Start a command with the keys from `cupboard.toml` as env vars |
+| `cupboard serve` | `--port N` (default `9090`) | Start the local proxy and the web UI |
 
 ## Security
 
@@ -183,16 +219,14 @@ Then retry the `cupboard` command.
 
 The launcher uses `cupboard open --notify`. If the UI cannot open, it shows the launch failure reason when `notify-send` is installed. Run `cupboard open` in a terminal for the full error or if notifications are unavailable.
 
-To add API Cupboard to your app launcher (rofi, wofi or your desktop's menu), copy the shortcut and the icon from a clone of this repo:
+To add API Cupboard to your app launcher (rofi, wofi or your desktop's menu), copy the shortcut and the icon from the extracted release archive (or from a clone of this repo):
 
 ```sh
-git clone https://github.com/The-Pulse-Engine/API-Cupboard.git
-cd API-Cupboard
 install -Dm644 assets/api-cupboard.desktop ~/.local/share/applications/api-cupboard.desktop
 install -Dm644 assets/logo.png ~/.local/share/icons/hicolor/512x512/apps/api-cupboard.png
 ```
 
-The `.desktop` file runs `cupboard open`, so the folder with `cupboard` (usually `~/go/bin`) must be on the `PATH` of your desktop session, not only of your shell. If it is not, change `Exec=` in the copied file to the full path.
+The `.desktop` file runs `cupboard open`, so the folder with `cupboard` (for example `~/.local/bin` or `~/go/bin`) must be on the `PATH` of your desktop session, not only of your shell. If it is not, change `Exec=` in the copied file to the full path.
 
 ## Out of scope
 
