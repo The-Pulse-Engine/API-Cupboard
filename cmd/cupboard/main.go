@@ -18,7 +18,7 @@ commands:
   add <shelf>         save a key and its shelf settings
   doctor              check the keychain, shelves file, keys and port
   install-shortcut    make a desktop and Start menu shortcut (Windows)
-  list                show all shelves
+  list [--json]       show all shelves
   open                open the UI in the browser, start serve first if needed
   remove <shelf>      delete a shelf and its key
   rename <old> <new>  rename a shelf and move its key

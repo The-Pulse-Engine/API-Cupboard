@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"errors"
 	"os"
 	"reflect"
@@ -289,5 +290,85 @@ func TestRemoveKeepsShelfWhenKeychainFails(t *testing.T) {
 	}
 	if got := shelves(t); len(got) != 1 {
 		t.Fatalf("shelf removed although its key was not: %v", got)
+	}
+}
+
+func TestListJSON(t *testing.T) {
+	setup(t)
+	// Empty cupboard prints [].
+	stdout, stderr, code := runCLI(t, "", "list", "--json")
+	if code != 0 || strings.TrimSpace(stdout) != "[]" {
+		t.Fatalf("empty: code %d, stdout %q, stderr %q", code, stdout, stderr)
+	}
+
+	// Single shelf.
+	if _, stderr, code := runCLI(t, "sk-one", "add", "openai", "--stdin", "--upstream", "https://api.openai.com"); code != 0 {
+		t.Fatalf("add openai: code %d, stderr %q", code, stderr)
+	}
+	stdout, stderr, code = runCLI(t, "", "list", "--json")
+	if code != 0 {
+		t.Fatalf("one shelf: code %d, stderr %q", code, stderr)
+	}
+	var got []store.Shelf
+	if err := json.Unmarshal([]byte(stdout), &got); err != nil {
+		t.Fatalf("invalid json: %v\n%s", err, stdout)
+	}
+	wantOne := []store.Shelf{{Name: "openai", Upstream: "https://api.openai.com", Inject: "bearer"}}
+	if !reflect.DeepEqual(got, wantOne) {
+		t.Fatalf("one shelf = %+v, want %+v", got, wantOne)
+	}
+
+	// Add a shelf of each remaining inject type and allow_origins.
+	if _, stderr, code := runCLI(t, "sk_test_1:", "add", "stripe", "--stdin", "--upstream", "https://api.stripe.com", "--inject", "basic"); code != 0 {
+		t.Fatalf("add stripe: code %d, stderr %q", code, stderr)
+	}
+	if _, stderr, code := runCLI(t, "sk-two", "add", "anthropic", "--stdin", "--upstream", "https://api.anthropic.com",
+		"--inject", "header", "--header", "x-api-key"); code != 0 {
+		t.Fatalf("add anthropic: code %d, stderr %q", code, stderr)
+	}
+	if _, stderr, code := runCLI(t, "sk-three", "add", "gemini", "--stdin", "--upstream", "https://example.com/v1",
+		"--inject", "query", "--query", "key"); code != 0 {
+		t.Fatalf("add gemini: code %d, stderr %q", code, stderr)
+	}
+
+	// Set allow_origins on one shelf to verify it appears in --json output.
+	path, all, err := loadShelves()
+	if err != nil {
+		t.Fatal(err)
+	}
+	all[0].AllowOrigins = []string{"http://localhost:3000"}
+	if err := store.SaveShelves(path, all); err != nil {
+		t.Fatal(err)
+	}
+
+	// Break the keychain to verify list --json does not read it at all.
+	keyring.MockInitWithError(errors.New("keychain locked"))
+
+	stdout, stderr, code = runCLI(t, "", "list", "--json")
+	if code != 0 {
+		t.Fatalf("all types: code %d, stderr %q", code, stderr)
+	}
+	got = nil
+	if err := json.Unmarshal([]byte(stdout), &got); err != nil {
+		t.Fatalf("invalid json: %v\n%s", err, stdout)
+	}
+	wantAll := []store.Shelf{
+		{Name: "openai", Upstream: "https://api.openai.com", Inject: "bearer", AllowOrigins: []string{"http://localhost:3000"}},
+		{Name: "stripe", Upstream: "https://api.stripe.com", Inject: "basic"},
+		{Name: "anthropic", Upstream: "https://api.anthropic.com", Inject: "header", Header: "x-api-key"},
+		{Name: "gemini", Upstream: "https://example.com/v1", Inject: "query", Query: "key"},
+	}
+	if !reflect.DeepEqual(got, wantAll) {
+		t.Fatalf("all types = %+v, want %+v", got, wantAll)
+	}
+	for _, secret := range []string{"sk-one", "sk_test_1:", "sk-two", "sk-three"} {
+		if strings.Contains(stdout, secret) {
+			t.Fatalf("json output leaks key %q:\n%s", secret, stdout)
+		}
+	}
+
+	// Extra arguments are refused.
+	if _, _, code := runCLI(t, "", "list", "--json", "extra"); code != 2 {
+		t.Fatalf("extra arg: code %d, want 2", code)
 	}
 }
