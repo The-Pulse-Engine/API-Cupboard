@@ -132,7 +132,7 @@ Four weeks, one milestone each week. Each week ends with a working, tagged build
 
 - [x] `examples/` Node and Python apps
 - [ ] README, demo GIF, `docs/threat-model.md`
-- [ ] GoReleaser binaries on GitHub Releases
+- [x] GoReleaser binaries on GitHub Releases
 - [ ] Test on a clean Windows 11 install and on Arch Linux
 - [ ] Go through the definition of done, then mark the repo complete
 
