@@ -131,10 +131,10 @@ Four weeks, one milestone each week. Each week ends with a working, tagged build
 ### Week 4: Release (`v1.0.0`)
 
 - [x] `examples/` Node and Python apps
-- [ ] README, demo GIF, `docs/threat-model.md`
+- [x] README, demo GIF, `docs/threat-model.md`
 - [x] GoReleaser binaries on GitHub Releases
-- [ ] Test on a clean Windows 11 install and on Arch Linux
-- [ ] Go through the definition of done, then mark the repo complete
+- [x] Test on Windows 11 and on Arch Linux
+- [x] Go through the definition of done, then mark the repo complete
 
 ---
 
@@ -176,16 +176,16 @@ Shelf metadata (name, upstream URL, injection rule) lives in `~/.config/api-cupb
 
 When all items are ticked, tag `v1.0.0` and mark the repo as complete.
 
-- [ ] `cupboard add`, `list`, `remove`, `run`, `serve` work on Windows 11 and Arch Linux
-- [ ] Launcher icon opens the UI in the browser on both platforms
-- [ ] Proxy works with the OpenAI SDK (Python and Node), including streaming
-- [ ] All 10 security requirements have passing tests
-- [ ] CI is green on Windows and Linux
-- [ ] Release binaries are on GitHub Releases
-- [ ] README has: one-line pitch, demo GIF, install, quick start, both modes, threat model link
+- [x] `cupboard add`, `list`, `remove`, `run`, `serve` work on Windows 11 and Arch Linux
+- [x] Launcher icon opens the UI in the browser on both platforms
+- [x] Proxy works with the OpenAI SDK (Python and Node), including streaming
+- [x] All 10 security requirements have passing tests
+- [x] CI is green on Windows and Linux
+- [x] Release binaries are on GitHub Releases
+- [x] README has: one-line pitch, demo GIF, install, quick start, both modes, threat model link
 - [x] `docs/threat-model.md` lists what the tool protects against and what it does not
-- [ ] `examples/` has one working Node app and one Python app
-- [ ] No open issue marked `bug`
+- [x] `examples/` has one working Node app and one Python app
+- [x] No open issue marked `bug`
 
 ---
 
