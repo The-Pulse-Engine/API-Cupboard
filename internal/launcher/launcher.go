@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"time"
@@ -183,5 +184,27 @@ var startServe = func(port int) (<-chan struct{}, error) {
 
 // browse opens link in the default browser. Tests replace it.
 var browse = func(link string) error {
-	return browserCommand(link).Start()
+	return startBrowser(browserCommand(link))
 }
+
+// startBrowser starts cmd and reports a failure that comes soon, for example xdg-open with no
+// browser installed. Some browsers keep the command running, so it does not wait for the end.
+func startBrowser(cmd *exec.Cmd) error {
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	if runtime.GOOS == "windows" {
+		return nil // rundll32 does not report failures in its exit code
+	}
+	done := make(chan error, 1)
+	go func() { done <- cmd.Wait() }()
+	select {
+	case err := <-done:
+		return err
+	case <-time.After(browserWait):
+		return nil
+	}
+}
+
+// browserWait is how long startBrowser waits for an error. Tests make it short.
+var browserWait = 3 * time.Second
