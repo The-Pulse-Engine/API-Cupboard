@@ -168,7 +168,7 @@ Global flags: `--version` prints the version, and `-h` / `--help` prints usage o
 | `cupboard add <shelf>` | `--upstream URL`, `--inject bearer\|basic\|header\|query` (default `bearer`), `--header NAME`, `--query NAME`, `--stdin`, `--force` | Save a key and its shelf settings |
 | `cupboard doctor` | `--port N` (default `9090`) | Check the keychain, shelves file, keys and port |
 | `cupboard install-shortcut` | — | Make a desktop and Start menu shortcut (Windows) |
-| `cupboard list` | — | Show all shelves (never shows key values) |
+| `cupboard list` | `--json` | Show all shelves (never shows key values) |
 | `cupboard open` | `--notify`, `--port N` (default `9090`) | Open the UI in the browser, start `serve` first if needed |
 | `cupboard remove <shelf>` | — | Delete a shelf and its key |
 | `cupboard rename <old> <new>` | — | Rename a shelf and move its key |

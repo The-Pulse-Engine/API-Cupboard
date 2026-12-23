@@ -171,6 +171,16 @@ func fail(stderr io.Writer, err error) int {
 	return 1
 }
 
+// shelfJSON is store.Shelf without omitempty, so scripts always find every field.
+type shelfJSON struct {
+	Name         string   `json:"name"`
+	Upstream     string   `json:"upstream"`
+	Inject       string   `json:"inject"`
+	Header       string   `json:"header"`
+	Query        string   `json:"query"`
+	AllowOrigins []string `json:"allow_origins"`
+}
+
 func cmdList(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("list", flag.ContinueOnError)
 	fs.SetOutput(stderr)
@@ -194,12 +204,16 @@ func cmdList(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 		return fail(stderr, err)
 	}
 	if *asJSON {
-		if shelves == nil {
-			shelves = []store.Shelf{}
+		out := make([]shelfJSON, 0, len(shelves))
+		for _, s := range shelves {
+			if s.AllowOrigins == nil {
+				s.AllowOrigins = []string{}
+			}
+			out = append(out, shelfJSON(s))
 		}
 		enc := json.NewEncoder(stdout)
 		enc.SetIndent("", "  ")
-		if err := enc.Encode(shelves); err != nil {
+		if err := enc.Encode(out); err != nil {
 			return fail(stderr, err)
 		}
 		return 0

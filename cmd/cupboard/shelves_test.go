@@ -313,9 +313,15 @@ func TestListJSON(t *testing.T) {
 	if err := json.Unmarshal([]byte(stdout), &got); err != nil {
 		t.Fatalf("invalid json: %v\n%s", err, stdout)
 	}
-	wantOne := []store.Shelf{{Name: "openai", Upstream: "https://api.openai.com", Inject: "bearer"}}
+	wantOne := []store.Shelf{{Name: "openai", Upstream: "https://api.openai.com", Inject: "bearer", AllowOrigins: []string{}}}
 	if !reflect.DeepEqual(got, wantOne) {
 		t.Fatalf("one shelf = %+v, want %+v", got, wantOne)
+	}
+	// Empty fields are still in the output.
+	for _, field := range []string{`"header": ""`, `"query": ""`, `"allow_origins": []`} {
+		if !strings.Contains(stdout, field) {
+			t.Fatalf("json output misses %s:\n%s", field, stdout)
+		}
 	}
 
 	// Add a shelf of each remaining inject type and allow_origins.
@@ -354,9 +360,9 @@ func TestListJSON(t *testing.T) {
 	}
 	wantAll := []store.Shelf{
 		{Name: "openai", Upstream: "https://api.openai.com", Inject: "bearer", AllowOrigins: []string{"http://localhost:3000"}},
-		{Name: "stripe", Upstream: "https://api.stripe.com", Inject: "basic"},
-		{Name: "anthropic", Upstream: "https://api.anthropic.com", Inject: "header", Header: "x-api-key"},
-		{Name: "gemini", Upstream: "https://example.com/v1", Inject: "query", Query: "key"},
+		{Name: "stripe", Upstream: "https://api.stripe.com", Inject: "basic", AllowOrigins: []string{}},
+		{Name: "anthropic", Upstream: "https://api.anthropic.com", Inject: "header", Header: "x-api-key", AllowOrigins: []string{}},
+		{Name: "gemini", Upstream: "https://example.com/v1", Inject: "query", Query: "key", AllowOrigins: []string{}},
 	}
 	if !reflect.DeepEqual(got, wantAll) {
 		t.Fatalf("all types = %+v, want %+v", got, wantAll)
