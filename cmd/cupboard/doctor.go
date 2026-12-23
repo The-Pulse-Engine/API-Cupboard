@@ -113,7 +113,7 @@ func checkShelvesFile() ([]store.Shelf, doctorCheck, shelvesFileState) {
 		}, shelvesUnreadable
 	}
 	var raw []store.Shelf
-	if err := json.Unmarshal(data, &raw); err != nil {
+	if err := json.Unmarshal(store.TrimBOM(data), &raw); err != nil {
 		return nil, doctorCheck{
 			name:   "shelves",
 			ok:     false,

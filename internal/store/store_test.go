@@ -126,6 +126,18 @@ func TestRejectedShelves(t *testing.T) {
 	}
 }
 
+// PowerShell 5.1 and some editors save UTF-8 files with a byte order mark.
+func TestLoadWithBOM(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "shelves.json")
+	data := "\xef\xbb\xbf" + `[{"name":"a","upstream":"https://a.example","inject":"bearer"}]`
+	if err := os.WriteFile(path, []byte(data), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := LoadShelves(path); err != nil || len(got) != 1 {
+		t.Fatalf("got %v, %v", got, err)
+	}
+}
+
 func TestLoadBadJSON(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "shelves.json")
 	if err := os.WriteFile(path, []byte("[{"), 0o600); err != nil {
