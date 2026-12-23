@@ -16,6 +16,7 @@ const usage = `usage: cupboard <command> [arguments]
 
 commands:
   add <shelf>         save a key and its shelf settings
+  completion <shell>  print a completion script for bash, zsh or powershell
   doctor              check the keychain, shelves file, keys and port
   install-shortcut    make a desktop and Start menu shortcut (Windows)
   list [--json]       show all shelves
@@ -52,6 +53,7 @@ func cli(args []string, stdin io.Reader, stdout, stderr io.Writer) int {
 	}
 	commands := map[string]command{
 		"add":              cmdAdd,
+		"completion":       cmdCompletion,
 		"doctor":           cmdDoctor,
 		"install-shortcut": cmdInstallShortcut,
 		"list":             cmdList,

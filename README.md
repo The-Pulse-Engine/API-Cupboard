@@ -166,6 +166,7 @@ Global flags: `--version` prints the version, and `-h` / `--help` prints usage o
 | Command | Flags | Description |
 | --- | --- | --- |
 | `cupboard add <shelf>` | `--upstream URL`, `--inject bearer\|basic\|header\|query` (default `bearer`), `--header NAME`, `--query NAME`, `--stdin`, `--force` | Save a key and its shelf settings |
+| `cupboard completion <shell>` | — | Print a completion script for `bash`, `zsh` or `powershell` |
 | `cupboard doctor` | `--port N` (default `9090`) | Check the keychain, shelves file, keys and port |
 | `cupboard install-shortcut` | — | Make a desktop and Start menu shortcut (Windows) |
 | `cupboard list` | `--json` | Show all shelves (never shows key values) |
@@ -174,6 +175,28 @@ Global flags: `--version` prints the version, and `-h` / `--help` prints usage o
 | `cupboard rename <old> <new>` | — | Rename a shelf and move its key |
 | `cupboard run -- <command> [args...]` | — | Start a command with the keys from `cupboard.toml` as env vars |
 | `cupboard serve` | `--port N` (default `9090`) | Start the local proxy and the web UI |
+
+### Shell completion
+
+The Tab key can complete the commands, and shelf names after `remove` and `rename`. Add one line to the startup file of your shell, then open a new terminal.
+
+Bash, in `~/.bashrc`:
+
+```sh
+eval "$(cupboard completion bash)"
+```
+
+Zsh, in `~/.zshrc`, after the line that runs `compinit`:
+
+```sh
+eval "$(cupboard completion zsh)"
+```
+
+PowerShell, in the file that `$PROFILE` names:
+
+```powershell
+cupboard completion powershell | Out-String | Invoke-Expression
+```
 
 ## Security
 
