@@ -401,6 +401,16 @@ func TestAddForceKeepsAllowOrigins(t *testing.T) {
 	if got := shelves(t)[0].AllowOrigins; !slices.Equal(got, all[0].AllowOrigins) {
 		t.Fatalf("a new key changed allow_origins to %v", got)
 	}
+	// The UI sends an empty list to take the access away.
+	if err := store.PutShelf(path, store.Shelf{Name: "openai", Upstream: "https://api.openai.com", Inject: "bearer", AllowOrigins: []string{}}, "", true); err != nil {
+		t.Fatal(err)
+	}
+	if got := shelves(t)[0].AllowOrigins; len(got) != 0 {
+		t.Fatalf("an empty list kept allow_origins %v", got)
+	}
+	if err := store.SaveShelves(path, all); err != nil {
+		t.Fatal(err)
+	}
 	// Pages that could use the old server get no access to a new one.
 	add("https://other.example")
 	if got := shelves(t)[0].AllowOrigins; got != nil {
