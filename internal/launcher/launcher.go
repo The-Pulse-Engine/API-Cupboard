@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -168,6 +169,7 @@ var startServe = func(port int) (<-chan struct{}, error) {
 	}
 	cmd := exec.Command(exe, "serve", "--port", strconv.Itoa(port))
 	cmd.SysProcAttr = detached
+	cmd.Dir = filepath.Dir(exe) // Windows locks the folder that a process runs in, so do not hold the user's project
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}

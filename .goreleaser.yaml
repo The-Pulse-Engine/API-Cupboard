@@ -48,3 +48,6 @@ changelog:
     exclude:
       - "^docs:"
       - "^test:"
+
+release:
+  prerelease: auto # v1.0.0-rc.1 is a test release, not "latest"

@@ -43,8 +43,9 @@ func checkKey(s Shelf, key string) error {
 
 // PutShelf saves s to shelves.json and key to the keychain. With replace, it replaces
 // a shelf with the same name; without it, an existing shelf is ErrExists. An empty key
-// keeps the shelf's current key. If shelves.json cannot be written, the keychain goes back
-// as it was, so the two always match.
+// keeps the shelf's current key. Nil AllowOrigins keeps the current list, unless the upstream
+// changes. If shelves.json cannot be written, the keychain goes back as it was, so the two
+// always match.
 func PutShelf(path string, s Shelf, key string, replace bool) error {
 	if err := s.Validate(); err != nil {
 		return err
@@ -86,6 +87,9 @@ func PutShelf(path string, s Shelf, key string, replace bool) error {
 		}
 	}
 	if idx >= 0 {
+		if s.AllowOrigins == nil && s.Upstream == shelves[idx].Upstream {
+			s.AllowOrigins = shelves[idx].AllowOrigins
+		}
 		shelves[idx] = s
 	} else {
 		shelves = append(shelves, s)

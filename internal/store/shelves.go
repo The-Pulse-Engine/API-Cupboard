@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -93,6 +94,9 @@ func UILinkPath() (string, error) {
 	return filepath.Join(filepath.Dir(path), "ui-link"), nil
 }
 
+// TrimBOM removes the UTF-8 mark that some Windows editors and PowerShell put first. JSON does not allow it.
+func TrimBOM(data []byte) []byte { return bytes.TrimPrefix(data, []byte("\xef\xbb\xbf")) }
+
 func LoadShelves(path string) ([]Shelf, error) {
 	data, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -102,7 +106,7 @@ func LoadShelves(path string) ([]Shelf, error) {
 		return nil, err
 	}
 	var shelves []Shelf
-	if err := json.Unmarshal(data, &shelves); err != nil {
+	if err := json.Unmarshal(TrimBOM(data), &shelves); err != nil {
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	// Files from v0 have no inject field.

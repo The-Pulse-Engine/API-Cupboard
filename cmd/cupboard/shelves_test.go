@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -376,5 +377,43 @@ func TestListJSON(t *testing.T) {
 	// Extra arguments are refused.
 	if _, _, code := runCLI(t, "", "list", "--json", "extra"); code != 2 {
 		t.Fatalf("extra arg: code %d, want 2", code)
+	}
+}
+
+func TestAddForceKeepsAllowOrigins(t *testing.T) {
+	setup(t)
+	add := func(upstream string) {
+		t.Helper()
+		if _, stderr, code := runCLI(t, "sk-1", "add", "openai", "--stdin", "--force", "--upstream", upstream); code != 0 {
+			t.Fatalf("code %d, stderr %q", code, stderr)
+		}
+	}
+	add("https://api.openai.com")
+	path, all, err := loadShelves()
+	if err != nil {
+		t.Fatal(err)
+	}
+	all[0].AllowOrigins = []string{"http://localhost:3000"}
+	if err := store.SaveShelves(path, all); err != nil {
+		t.Fatal(err)
+	}
+	add("https://api.openai.com")
+	if got := shelves(t)[0].AllowOrigins; !slices.Equal(got, all[0].AllowOrigins) {
+		t.Fatalf("a new key changed allow_origins to %v", got)
+	}
+	// The UI sends an empty list to take the access away.
+	if err := store.PutShelf(path, store.Shelf{Name: "openai", Upstream: "https://api.openai.com", Inject: "bearer", AllowOrigins: []string{}}, "", true); err != nil {
+		t.Fatal(err)
+	}
+	if got := shelves(t)[0].AllowOrigins; len(got) != 0 {
+		t.Fatalf("an empty list kept allow_origins %v", got)
+	}
+	if err := store.SaveShelves(path, all); err != nil {
+		t.Fatal(err)
+	}
+	// Pages that could use the old server get no access to a new one.
+	add("https://other.example")
+	if got := shelves(t)[0].AllowOrigins; got != nil {
+		t.Fatalf("a new upstream kept allow_origins %v", got)
 	}
 }
