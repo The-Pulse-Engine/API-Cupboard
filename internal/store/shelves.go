@@ -23,6 +23,14 @@ var (
 
 	// An HTTP header name is a token (RFC 9110, section 5.6.2).
 	validHeader = regexp.MustCompile("^[!#$%&'*+.^_`|~0-9A-Za-z-]+$")
+
+	// A query name is not a token, and checking it as one would not be enough:
+	// "&", "#" and "+" are all valid token characters and all three change what a
+	// raw query means. These are the characters that do - whitespace and "+" (form
+	// decoding reads one as the other), "&" and "=" (separators), "#" (fragment),
+	// "%" (an escape the name did not mean) and "?" - plus the control characters.
+	// Everything else is written as it stands or escaped unambiguously.
+	badQueryName = regexp.MustCompile("[\\s+&=#%?\\x00-\\x1f\\x7f]")
 )
 
 type Shelf struct {
@@ -55,7 +63,7 @@ func (s Shelf) Validate() error {
 	switch {
 	case s.Inject == "bearer", s.Inject == "basic",
 		s.Inject == "header" && validHeader.MatchString(s.Header),
-		s.Inject == "query" && s.Query != "":
+		s.Inject == "query" && s.Query != "" && !badQueryName.MatchString(s.Query):
 		return nil
 	}
 	return fmt.Errorf("shelf %q: %w", s.Name, ErrBadInject)
