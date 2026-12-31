@@ -292,3 +292,23 @@ func TestSaveWhileAnotherProcessReads(t *testing.T) {
 	close(stop)
 	<-done
 }
+
+func TestValidateRejectsStructuralQueryNames(t *testing.T) {
+	base := Shelf{Name: "gemini", Upstream: "https://example.com/v1", Inject: "query"}
+
+	for _, name := range []string{"api key", "key&other=1", "key=1", "key#frag", "key+other", "key%20", "", " ", "key\t"} {
+		shelf := base
+		shelf.Query = name
+		if err := shelf.Validate(); err == nil {
+			t.Errorf("query name %q should be rejected", name)
+		}
+	}
+
+	for _, name := range []string{"key", "api-key", "api.key", "api_key", "k1", "api[key]", "ключ"} {
+		shelf := base
+		shelf.Query = name
+		if err := shelf.Validate(); err != nil {
+			t.Errorf("query name %q should be accepted: %v", name, err)
+		}
+	}
+}
